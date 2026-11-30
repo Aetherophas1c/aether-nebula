@@ -17,7 +17,7 @@
 | **Windows ARM64（安装版）** | [Aether-Nebula-Setup-1.3.5-arm64.exe](https://github.com/Aetherophas1c/aether-nebula/releases/download/v1.3.5/Aether-Nebula-Setup-1.3.5-arm64.exe) | 209 MB |
 | **Windows ARM64（便携版）** | [Aether-Nebula-v1.3.5-win-arm64-portable.zip](https://github.com/Aetherophas1c/aether-nebula/releases/download/v1.3.5/Aether-Nebula-v1.3.5-win-arm64-portable.zip) | 281 MB |
 | **macOS Apple Silicon (M1/M2/M3/M4)** | [Aether-Nebula-v1.3.5-macos-arm64.dmg](https://github.com/Aetherophas1c/aether-nebula/releases/download/v1.3.5/Aether-Nebula-v1.3.5-macos-arm64.dmg) | 275 MB |
-| **macOS Intel (`x86_64`)** | [Aether-Nebula-v1.3.5-macos-x86_64.dmg](https://github.com/Aetherophas1c/aether-nebula/releases/download/v1.3.5/Aether-Nebula-v1.3.5-macos-x86_64.dmg) | 291 MB |
+| **macOS Intel (`x86_64`)** | [Aether-Nebula-v1.3.5-macos-x86_64.dmg](https://github.com/Aetherophas1c/aether-nebula/releases/download/v1.3.5/Aether-Nebula-v1.3.5-macos-x86_64.dmg) | 292 MB |
 | **Linux x64（便携版）** | [Aether-Nebula-v1.3.5-linux-x64.tar.gz](https://github.com/Aetherophas1c/aether-nebula/releases/download/v1.3.5/Aether-Nebula-v1.3.5-linux-x64.tar.gz) | 386 MB |
 | **Linux ARM64（便携版）** | [Aether-Nebula-v1.3.5-linux-arm64.tar.gz](https://github.com/Aetherophas1c/aether-nebula/releases/download/v1.3.5/Aether-Nebula-v1.3.5-linux-arm64.tar.gz) | 471 MB |
 | **官方 Mod 归档 (`ai_login` v1.1.0)** | [nebula-mod-ai_login-v1.1.0.zip](https://github.com/Aetherophas1c/aether-nebula/releases/download/v1.3.5/nebula-mod-ai_login-v1.1.0.zip) | 31 KB |
@@ -37,6 +37,7 @@
 
 ## v1.3.5 更新亮点（跨平台指纹一致性全面加固）
 
+- **Windows 10（含 LTSC / 精简版）深度兼容与标题版本号修复**：在客户端与安装器中自动检测缺失 Xbox Game Bar（`ms-gamingoverlay` 协议无处理器）的 Win10 环境并静默写入用户级 `HKCU` GameDVR 抑制项，彻底消除「需要使用新应用以打开此 ms-gamingoverlay 链接」弹窗（无需管理员权限，零指纹影响）；启动前主动检测 `.NET Framework 4.6.2+` 与 Edge WebView2 运行时（支持离线放置 `bin/WebView2Runtime`），阻断 Win10 缺失 WebView2 时静默降级 IE11 白屏；启用 Per-Monitor DPI V2 清晰度适配，并将桌面窗口标题版本号改为动态同步 `APP_VERSION`。
 - **屏幕、DPR、CSS 媒体查询与 `Sec-CH-DPR` 请求头三端完全一致**：新增 Chromium 158 底层补丁 `016-screen-and-display-parity.patch`，在 Blink 原生层统一覆写 `window.screen`（含按伪装平台扣除系统任务栏/菜单栏后的 `availWidth/availHeight/availTop`、`colorDepth=24`、`isExtended=false`）、`outerWidth/outerHeight/screenX/screenY` 安全边界钳制、`window.devicePixelRatio`、`@media (device-width / device-height / resolution / color / color-gamut / dynamic-range / pointer / hover)`、HTTP `Sec-CH-DPR` / `DPR` Client Hints 以及同源 `iframe` 一致性；应用层同步持久化 `screen_resolution` 与 `device_scale_factor`（新建与订阅批量创建环境均自动按平台赋默认值 `1920x1080 / 1x` 或 `1440x900 / 2x`），消除跨机复制后 `hwid` 硬件编号跳变、Retina 缩放漂移及触屏/HDR 显示器泄漏。
 - **跨后端 WebGL 扩展白名单与参数对齐**：更新 `011-webgl-webgpu-gpu-parity.patch`，采用纯过滤裁剪模式（零伪造扩展，保证每个公布扩展 `getExtension()` 均真实可用）将桌面 WebGL1（32 项）与 WebGL2（Windows/Linux 26 项、macOS 25 项）扩展集合跨 ANGLE/D3D11/Metal/Vulkan/SwiftShader 对齐，剔除移动端/SwiftShader 纹理扩展（`astc`/`etc`/`pvrtc`），并统一 `UNIFORM_BUFFER_OFFSET_ALIGNMENT=256`、`MIN_PROGRAM_TEXEL_OFFSET=-8`、默认帧缓冲位深/采样数与 `MAX_COLOR_ATTACHMENTS_EXT=8`。
 - **Linux 端 WebGPU 全链路打通与软件适配清理**：`004` 补丁豁免 `--enable-unsafe-webgpu` 警示横幅，`011` 补丁清理 `GPUAdapterInfo` 软件驱动特征并将 `isFallbackAdapter` 规范化为 `false`；Linux 启动层在软件兜底时自动配置 Vulkan SwiftShader ICD 环境变量（不覆盖物理 `/dev/dri/renderD*` 硬件 GPU），确保 Linux 端完整支持 WebGPU 与一致的 GPU 信息。
