@@ -1,13 +1,14 @@
 {
   "schema_version": 1,
   "store_name": "Aether Nebula Mod Store",
-  "updated_at": "2026-11-27",
+  "updated_at": "2026-12-03",
   "min_client_version": "1.3.0",
   "repository": "https://github.com/Aetherophas1c/aether-nebula",
   "registry_mirror": "registry/mods.json",
   "categories_file": "mod-store/categories.json",
   "featured_ids": [
-    "ai_login"
+    "ai_login",
+    "gpt_reset"
   ],
   "mods": [
     {
@@ -15,7 +16,7 @@
       "name": "AI 快速上号助手",
       "tagline": "ChatGPT / Grok / Claude / Gemini 加密盘账号库与指纹环境一键 Cookie 注入",
       "version": "1.1.0",
-      "author": "Aetherophasic",
+      "author": "余元",
       "license": "MIT",
       "description": "原生集成四平台（ChatGPT / Grok / Claude / Gemini）Token 校验、加密盘账号库与指纹环境一键 Cookie 注入上号，支持主界面外置状态列、单行快捷验活/上号、工具栏批量验活与内联工作台。",
       "category": "account-automation",
@@ -52,12 +53,55 @@
       ],
       "min_nebula_version": "1.1.0",
       "download_url": "https://github.com/Aetherophas1c/aether-nebula/releases/latest/download/nebula-mod-ai_login-v1.1.0.zip",
-      "sha256": "d67acfdca9a4c9a1be50db97e56c1eef25bfef76727bffe8b275ae59296bb6ef",
-      "size_bytes": 31551,
-      "homepage": "https://github.com/Aetherophas1c/aether-nebula/releases/tag/v1.3.3",
+      "sha256": "aba349be270ac8478c151ff0db1079122a30843f8c9599d53f3afe46e5c28015",
+      "size_bytes": 31548,
+      "homepage": "https://github.com/Aetherophas1c/aether-nebula/releases/tag/v1.4.0",
       "source_url": "https://github.com/Aetherophas1c/aether-nebula/tree/main/mod-store",
       "screenshots": [],
-      "changelog": "v1.1.0: 新增主界面外置 AI 账号状态列、环境行快捷验活/一键上号按钮、工具栏批量验活与可折叠内联工作台；透出环境备注字段并支持一键快捷编辑。"
+      "changelog": "v1.1.0: 新增主界面外置 AI 账号状态列、环境行快捷验活/一键上号按钮、工具栏批量验活与可折叠内联工作台；透出环境备注字段并支持一键快捷编辑；补充作者署名「余元」。"
+    },
+    {
+      "id": "gpt_reset",
+      "name": "GPT助手",
+      "tagline": "ChatGPT 会话检测、5 小时/每周额度与重置卡到期查询、一键用卡重置及临时聊天定时保活",
+      "version": "1.2.2",
+      "author": "owlcity",
+      "license": "MIT + CC BY-NC-SA 4.0 (question_bank.json)",
+      "description": "检测 ChatGPT 会话是否过期，读取 5 小时 / 每周额度与每张重置卡的到期时间，一键用掉最早到期的重置卡；支持按环境时区与活跃时段在临时聊天（隐私模式）中发送随机问题定时保活，内置中英文困难题与日常题库，不保存登录凭据。",
+      "category": "quota-billing",
+      "tags": [
+        "chatgpt",
+        "quota",
+        "reset-card",
+        "keepalive",
+        "cdp",
+        "community"
+      ],
+      "official": false,
+      "verified": true,
+      "bundled": false,
+      "platforms": [
+        "windows",
+        "macos",
+        "linux"
+      ],
+      "permissions": [
+        "vault_storage",
+        "profiles_read",
+        "browser_cdp"
+      ],
+      "ui_slots": [
+        "topbar",
+        "profile_row"
+      ],
+      "min_nebula_version": "1.2.0",
+      "download_url": "https://github.com/Aetherophas1c/aether-nebula/releases/latest/download/nebula-mod-gpt_reset-v1.2.2.zip",
+      "sha256": "85856633c99c697438c7ed7fb96599b75d0435bdbe00b52a9b9379e798abbba8",
+      "size_bytes": 901537,
+      "homepage": "https://github.com/Aetherophas1c/aether-nebula/tree/main/mods/gpt_reset",
+      "source_url": "https://github.com/Aetherophas1c/aether-nebula/tree/main/mods/gpt_reset",
+      "screenshots": [],
+      "changelog": "v1.2.2: 修复新版 ChatGPT 聊天框空输入时保活回复检测 150s 超时与 Fetch.enable 拦截辅助请求卡死问题；加固重置清理/Toast 异常保护、ISO reset_at 解析与 JWT Base64URL 补位；修复定时保活关闭加密盘线程退出、已删/未绑节点环境高频重试、活跃时段重排、Windows 原子写重试与面板直连弹窗文案，并新增 on_backup 备份支持与作者署名 owlcity。"
     }
   ]
 }

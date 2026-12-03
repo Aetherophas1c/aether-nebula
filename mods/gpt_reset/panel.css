@@ -1,0 +1,474 @@
+/* Nebula gpt_reset Mod — follows the host theme tokens (light / dark, both accents). */
+
+.gptr-root {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  font-family: var(--font-sans, inherit);
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--text-primary);
+}
+
+.gptr-root [hidden] {
+  display: none !important;
+}
+
+.gptr-head {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px;
+  padding-bottom: 12px;
+  border-bottom: 1px solid var(--border-hairline, var(--border-subtle));
+}
+
+.gptr-title {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.gptr-title strong {
+  font-size: 15px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+}
+
+.gptr-title span {
+  font-size: 12px;
+  color: var(--text-secondary);
+}
+
+.gptr-tools,
+.gptr-bar,
+.gptr-scope {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.gptr-search {
+  width: 220px;
+  height: 30px;
+}
+
+.gptr-check {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 8px;
+  border-radius: 8px;
+  color: var(--text-secondary);
+  cursor: pointer;
+  user-select: none;
+}
+
+.gptr-check:hover {
+  background: var(--bg-subtle, var(--bg-row-hover));
+  color: var(--text-primary);
+}
+
+.gptr-check input {
+  accent-color: var(--accent);
+}
+
+.gptr-spacer {
+  flex: 1;
+}
+
+.gptr-progress {
+  font-size: 12px;
+  color: var(--text-secondary);
+}
+
+.gptr-scope {
+  padding: 6px 10px;
+  border-radius: 10px;
+  background: var(--accent-soft);
+  color: var(--accent-fg, var(--accent-text, var(--text-primary)));
+  font-size: 12.5px;
+}
+
+.gptr-result {
+  border-radius: var(--radius-card, 12px);
+  padding: 10px 13px;
+  border: 1px solid var(--border-hairline, var(--border-default));
+  font-size: 12.5px;
+}
+
+.gptr-result.is-ok {
+  background: var(--success-soft, var(--emerald-soft));
+  border-color: var(--success-border, var(--emerald-border));
+  color: var(--success-text, var(--emerald-text));
+}
+
+.gptr-result.is-warn {
+  background: var(--warning-soft, var(--amber-soft));
+  border-color: var(--warning-border, var(--amber-border));
+  color: var(--warning-text, var(--amber-text));
+}
+
+.gptr-result.is-err {
+  background: var(--danger-soft, var(--rose-soft));
+  border-color: var(--danger-border, var(--rose-border));
+  color: var(--danger-text, var(--rose-text));
+}
+
+.gptr-result-title {
+  font-weight: 600;
+}
+
+.gptr-result-detail {
+  margin-top: 2px;
+  opacity: 0.9;
+}
+
+.gptr-table-wrap {
+  max-height: 520px;
+  overflow: auto;
+  border: 1px solid var(--border-hairline, var(--border-default));
+  border-radius: var(--radius-card, 12px);
+  background: var(--bg-surface, var(--bg-elevated));
+}
+
+.gptr-table {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+.gptr-table th,
+.gptr-table td {
+  padding: 9px 10px;
+  text-align: left;
+  vertical-align: top;
+  border-bottom: 1px solid var(--border-hairline, var(--border-subtle));
+}
+
+.gptr-table th {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  background: var(--bg-subtle, var(--bg-thead));
+  color: var(--text-secondary);
+  font-size: 11.5px;
+  font-weight: 600;
+  letter-spacing: 0.03em;
+  white-space: nowrap;
+}
+
+.gptr-table tbody tr:hover {
+  background: var(--bg-row-hover, var(--bg-subtle));
+}
+
+.gptr-table tr.is-busy {
+  opacity: 0.72;
+}
+
+.gptr-col-check {
+  width: 28px;
+}
+
+.gptr-col-env {
+  min-width: 170px;
+}
+
+.gptr-col-check input {
+  accent-color: var(--accent);
+}
+
+.gptr-col-last {
+  max-width: 230px;
+}
+
+.gptr-col-ops {
+  width: 112px;
+}
+
+.gptr-env {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+
+.gptr-code {
+  font-weight: 600;
+}
+
+.gptr-sub {
+  margin-top: 2px;
+  font-size: 11.5px;
+  color: var(--text-secondary);
+  overflow-wrap: anywhere;
+}
+
+.gptr-muted {
+  color: var(--text-tertiary, var(--text-muted));
+}
+
+.gptr-warn {
+  color: var(--danger-text, var(--rose-text));
+}
+
+.gptr-good {
+  color: var(--success-text, var(--emerald-text));
+}
+
+.gptr-busy {
+  color: var(--accent);
+}
+
+.gptr-mini {
+  font-size: 10.5px;
+  padding: 0 6px;
+  line-height: 16px;
+}
+
+.gptr-meter {
+  width: 96px;
+  height: 6px;
+  border-radius: 999px;
+  overflow: hidden;
+  background: var(--bg-subtle, var(--border-hairline));
+  border: 1px solid var(--border-hairline, var(--border-subtle));
+}
+
+.gptr-meter i {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--success, #1f8a5b);
+  transition: width 0.3s ease;
+}
+
+.gptr-meter.is-low i {
+  background: var(--warning, #b97305);
+}
+
+.gptr-meter.is-empty i {
+  background: var(--danger, #c83e3e);
+}
+
+.gptr-meter-text {
+  margin-top: 3px;
+  font-weight: 600;
+}
+
+.gptr-cards-head {
+  white-space: nowrap;
+}
+
+.gptr-cards {
+  margin: 3px 0 0;
+  padding-left: 18px;
+  font-size: 11.5px;
+  color: var(--text-secondary);
+}
+
+.gptr-cards li {
+  white-space: nowrap;
+}
+
+.gptr-cards li.is-next {
+  color: var(--text-primary);
+  font-weight: 600;
+}
+
+.gptr-last {
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+
+.gptr-last.is-ok {
+  color: var(--success-text, var(--emerald-text));
+}
+
+.gptr-last.is-err {
+  color: var(--danger-text, var(--rose-text));
+}
+
+.gptr-ops {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.gptr-ops .btn {
+  width: 100%;
+  justify-content: center;
+}
+
+.gptr-empty {
+  text-align: center !important;
+  color: var(--text-tertiary, var(--text-muted));
+  padding: 30px !important;
+}
+
+.gptr-foot {
+  font-size: 11.5px;
+  color: var(--text-tertiary, var(--text-muted));
+}
+
+.gptr-reset-in {
+  color: var(--text-primary);
+  font-weight: 600;
+}
+
+/* -- tabs ---------------------------------------------------------------- */
+
+.gptr-tabs {
+  display: inline-flex;
+  gap: 3px;
+  padding: 3px;
+  border-radius: 999px;
+  background: var(--bg-subtle, var(--bg-row-hover));
+  border: 1px solid var(--border-hairline, var(--border-subtle));
+}
+
+.gptr-tab {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 12px;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--text-secondary);
+  font-size: 12.5px;
+  cursor: pointer;
+}
+
+.gptr-tab.active {
+  background: var(--bg-surface, var(--bg-elevated));
+  color: var(--text-primary);
+  font-weight: 600;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.08);
+}
+
+.gptr-pill {
+  min-width: 16px;
+  padding: 0 6px;
+  border-radius: 999px;
+  background: var(--accent-soft);
+  color: var(--accent-fg, var(--accent-text, var(--text-primary)));
+  font-size: 10.5px;
+  line-height: 16px;
+  text-align: center;
+}
+
+/* -- keep-alive ---------------------------------------------------------- */
+
+.gptr-ka-card {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-bottom: 12px;
+  padding: 12px 14px;
+  border: 1px solid var(--border-hairline, var(--border-default));
+  border-radius: var(--radius-card, 12px);
+  background: var(--bg-surface, var(--bg-elevated));
+}
+
+.gptr-ka-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px 16px;
+}
+
+.gptr-ka-master span {
+  display: flex;
+  flex-direction: column;
+}
+
+.gptr-ka-master small {
+  color: var(--text-tertiary, var(--text-muted));
+  font-size: 11.5px;
+}
+
+.gptr-ka-status {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  font-size: 12px;
+  color: var(--text-secondary);
+}
+
+.gptr-field {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--text-secondary);
+}
+
+.gptr-num {
+  width: 64px;
+  height: 28px;
+}
+
+.gptr-time {
+  width: 124px;
+  height: 28px;
+}
+
+.gptr-ka-custom summary {
+  cursor: pointer;
+  color: var(--text-secondary);
+}
+
+.gptr-ka-textarea {
+  width: 100%;
+  margin-top: 6px;
+  resize: vertical;
+  font-size: 12.5px;
+}
+
+.gptr-col-qa {
+  max-width: 360px;
+}
+
+.gptr-qa-q,
+.gptr-qa-a {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+
+.gptr-qa-a {
+  margin-top: 3px;
+  color: var(--text-secondary);
+}
+
+.gptr-ka-log {
+  margin-top: 12px;
+}
+
+.gptr-ka-log-head {
+  margin-bottom: 6px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text-secondary);
+}
+
+.gptr-ka-log ol {
+  margin: 0;
+  padding-left: 18px;
+  max-height: 220px;
+  overflow: auto;
+  font-size: 12px;
+}
+
+.gptr-ka-log li {
+  padding: 2px 0;
+}
+
+.gptr-log-q {
+  color: var(--text-secondary);
+}

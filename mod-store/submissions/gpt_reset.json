@@ -1,0 +1,43 @@
+{
+  "id": "gpt_reset",
+  "name": "GPT助手",
+  "tagline": "ChatGPT 会话检测、5 小时/每周额度与重置卡到期查询、一键用卡重置及临时聊天定时保活",
+  "version": "1.2.2",
+  "author": "owlcity",
+  "license": "MIT + CC BY-NC-SA 4.0 (question_bank.json)",
+  "description": "检测 ChatGPT 会话是否过期，读取 5 小时 / 每周额度与每张重置卡的到期时间，一键用掉最早到期的重置卡；支持按环境时区与活跃时段在临时聊天（隐私模式）中发送随机问题定时保活，内置中英文困难题与日常题库，不保存登录凭据。",
+  "category": "quota-billing",
+  "tags": [
+    "chatgpt",
+    "quota",
+    "reset-card",
+    "keepalive",
+    "cdp",
+    "community"
+  ],
+  "official": false,
+  "verified": true,
+  "bundled": false,
+  "platforms": [
+    "windows",
+    "macos",
+    "linux"
+  ],
+  "permissions": [
+    "vault_storage",
+    "profiles_read",
+    "browser_cdp"
+  ],
+  "ui_slots": [
+    "topbar",
+    "profile_row"
+  ],
+  "min_nebula_version": "1.2.0",
+  "download_url": "https://github.com/Aetherophas1c/aether-nebula/releases/latest/download/nebula-mod-gpt_reset-v1.2.2.zip",
+  "sha256": "85856633c99c697438c7ed7fb96599b75d0435bdbe00b52a9b9379e798abbba8",
+  "size_bytes": 901537,
+  "homepage": "https://github.com/Aetherophas1c/aether-nebula/tree/main/mods/gpt_reset",
+  "source_url": "https://github.com/Aetherophas1c/aether-nebula/tree/main/mods/gpt_reset",
+  "screenshots": [],
+  "changelog": "v1.2.2: 修复新版 ChatGPT 聊天框空输入时保活回复检测 150s 超时与 Fetch.enable 拦截辅助请求卡死问题；加固重置清理/Toast 异常保护、ISO reset_at 解析与 JWT Base64URL 补位；修复定时保活关闭加密盘线程退出、已删/未绑节点环境高频重试、活跃时段重排、Windows 原子写重试与面板直连弹窗文案，并新增 on_backup 备份支持与作者署名 owlcity。"
+}

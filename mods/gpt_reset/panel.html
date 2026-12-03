@@ -1,0 +1,121 @@
+<div class="gptr-root" data-gptr-root>
+  <div class="gptr-head">
+    <div class="gptr-title">
+      <strong>GPT助手</strong>
+      <span class="badge badge-slate">作者：owlcity</span>
+      <span>检测会话是否过期 · 读取 5 小时 / 每周额度 · 列出每张重置卡的到期时间 · 一键用掉最早到期的卡 · 定时保活</span>
+    </div>
+    <div class="gptr-tools">
+      <div class="gptr-tabs" role="tablist">
+        <button type="button" class="gptr-tab active" data-tab="status">账号状态</button>
+        <button type="button" class="gptr-tab" data-tab="keepalive">定时保活 <span class="gptr-pill mono" data-ka-count>0</span></button>
+      </div>
+      <input type="text" class="input gptr-search" data-search placeholder="搜索编号 / 名称 / 备注">
+      <button type="button" class="btn btn-xs" data-act="refresh">刷新列表</button>
+    </div>
+  </div>
+
+  <div class="gptr-bar">
+    <label class="gptr-check">
+      <input type="checkbox" data-opt-close checked>
+      <span>完成后关闭浏览器</span>
+    </label>
+    <label class="gptr-check" title="环境窗口已在普通模式打开时，先关闭再带调试端口重启，完成后按纯净模式重新打开">
+      <input type="checkbox" data-opt-restart>
+      <span>窗口已打开时重启接管</span>
+    </label>
+    <span class="gptr-spacer"></span>
+    <span class="gptr-progress mono" data-progress hidden></span>
+    <span data-view-only="status">
+      <button type="button" class="btn btn-xs" data-act="batch-session">批量检测会话</button>
+      <button type="button" class="btn btn-xs btn-sky" data-act="batch-usage">批量读取用量</button>
+    </span>
+    <button type="button" class="btn btn-xs btn-danger" data-act="stop" hidden>停止</button>
+  </div>
+
+  <div class="gptr-scope" data-scope hidden>
+    <span data-scope-text></span>
+    <button type="button" class="btn btn-xs" data-act="show-all">显示全部环境</button>
+  </div>
+
+  <div class="gptr-result" data-result hidden></div>
+
+  <section data-view="status">
+    <div class="gptr-table-wrap">
+      <table class="gptr-table">
+        <thead>
+          <tr>
+            <th class="gptr-col-check"><input type="checkbox" data-check-all title="全选当前列表"></th>
+            <th class="gptr-col-env">环境</th>
+            <th>会话</th>
+            <th>5 小时额度</th>
+            <th>每周额度</th>
+            <th>重置卡（到期时间）</th>
+            <th>最近结果</th>
+            <th class="gptr-col-ops">操作</th>
+          </tr>
+        </thead>
+        <tbody data-rows>
+          <tr><td colspan="8" class="gptr-empty">正在加载…</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <section data-view="keepalive" hidden>
+    <div class="gptr-ka-card">
+      <div class="gptr-ka-row">
+        <label class="gptr-check gptr-ka-master">
+          <input type="checkbox" data-ka-enabled>
+          <span><strong>启用自动保活</strong><small>Nebula 开着时在后台运行；只对下面勾选的账号生效</small></span>
+        </label>
+        <span class="gptr-spacer"></span>
+        <span class="gptr-ka-status" data-ka-status></span>
+      </div>
+      <div class="gptr-ka-row">
+        <label class="gptr-field">每个账号间隔
+          <input type="number" class="input gptr-num" min="1" max="336" step="1" data-ka-min> –
+          <input type="number" class="input gptr-num" min="1" max="336" step="1" data-ka-max> 小时随机
+        </label>
+        <label class="gptr-field">只在
+          <input type="time" class="input gptr-time" data-ka-start> –
+          <input type="time" class="input gptr-time" data-ka-end> 之间发送（按环境时区）
+        </label>
+        <span class="gptr-spacer"></span>
+        <button type="button" class="btn btn-xs btn-primary" data-act="ka-save">保存设置</button>
+      </div>
+      <details class="gptr-ka-custom">
+        <summary>自定义问题（可选，每行一个） <span class="gptr-muted" data-ka-custom-count></span></summary>
+        <textarea class="textarea gptr-ka-textarea" rows="5" data-ka-custom placeholder="每行一个问题，会和内置题库一起随机抽取，同一账号不会重复"></textarea>
+      </details>
+      <div class="gptr-sub gptr-muted" data-ka-bank></div>
+    </div>
+
+    <div class="gptr-table-wrap">
+      <table class="gptr-table">
+        <thead>
+          <tr>
+            <th class="gptr-col-check">保活</th>
+            <th class="gptr-col-env">环境</th>
+            <th>下次保活</th>
+            <th>上次保活</th>
+            <th>上次的问题 → 回复</th>
+            <th class="gptr-col-ops">操作</th>
+          </tr>
+        </thead>
+        <tbody data-ka-rows>
+          <tr><td colspan="6" class="gptr-empty">正在加载…</td></tr>
+        </tbody>
+      </table>
+    </div>
+
+    <div class="gptr-ka-log">
+      <div class="gptr-ka-log-head">最近记录</div>
+      <ol data-ka-log><li class="gptr-muted">还没有记录</li></ol>
+    </div>
+  </section>
+
+  <div class="gptr-foot">
+    时间按本机时区显示（ChatGPT 网页按环境时区显示，日期可能差一天）。保活只在临时聊天（隐私模式）里发送，不进聊天记录。结果缓存在加密工作区，不含任何登录凭据。
+  </div>
+</div>

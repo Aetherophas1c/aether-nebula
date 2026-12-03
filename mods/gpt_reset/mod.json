@@ -1,0 +1,32 @@
+{
+  "schema_version": 1,
+  "id": "gpt_reset",
+  "name": "GPT助手",
+  "version": "1.2.2",
+  "author": "owlcity",
+  "description": "检测 ChatGPT 会话是否过期，读取 5 小时 / 每周额度与每张重置卡的到期时间，一键用掉最早到期的重置卡；定时在临时聊天里发随机问题保活。",
+  "platforms": [
+    "windows",
+    "macos",
+    "linux"
+  ],
+  "min_nebula_version": "1.2.0",
+  "backend": "backend.py",
+  "ui": {
+    "entry": "panel.html",
+    "script": "panel.js",
+    "style": "panel.css",
+    "mount_points": [
+      "topbar",
+      "profile_row"
+    ],
+    "topbar_label": "GPT助手",
+    "profile_row_label": "GPT",
+    "modal_size": "xl"
+  },
+  "permissions": [
+    "vault_storage",
+    "profiles_read",
+    "browser_cdp"
+  ]
+}
