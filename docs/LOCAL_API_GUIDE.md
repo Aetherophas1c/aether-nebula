@@ -1,6 +1,6 @@
-# Aether Nebula Local HTTP API 使用手册（v1.3.3）
+# Aether Nebula Local HTTP API、远程 Web 控制台与 MCP 接入指南（v1.4.0）
 
-本文档说明如何通过 **Aether Nebula 内置的本地自动化 HTTP API**，使用 **Playwright / Puppeteer / Selenium / Python / curl** 编排环境生命周期、查询节点与测速同步时区，并获取受控 Fingerprint-Chromium `158.0.8127.36` 的 CDP 调试端点。
+本文档说明如何通过 **Aether Nebula v1.4.0** 内置的 **Local HTTP 自动化 API**、**按需开启的内置 Web 远程管理控制台** 以及 **双模式原生 MCP Server（`stdio` + `Streamable HTTP`）**，使用 **Playwright / Puppeteer / Selenium / Python / curl** 或 **AI Agent（Antigravity / Claude Desktop / Cursor）** 编排环境生命周期、查询节点与测速同步时区，并安全控制受控 Fingerprint-Chromium `158.0.8127.36`。
 
 ---
 
@@ -8,11 +8,17 @@
 
 - **默认严格关闭**：Aether Nebula 主程序默认**不监听任何本地 HTTP 端口**（PyWebView 通过离线 IPC 通信）。
 - **按需显式开启**：在客户端左侧栏点击 **「Local API」**，开启开关并保存后才启动监听，配置持久保存在加密工作区（Vault DB）中。
-- **仅绑定回环地址**：固定监听 `127.0.0.1:<port>`，绝不暴露到 `0.0.0.0` 或局域网。
+- **默认仅绑定回环地址**：默认监听 `127.0.0.1:<port>`。仅当用户在设置中**显式**修改监听地址（例如 `0.0.0.0` 或指定局域网/Tailscale IP）并开启「远程 Web 控制台」时，才接受来自局域网/VPN 的连接。
 - **防端口指纹扫描**：自动随机分配 `38100 ~ 48999` 范围内的空闲端口；显式禁止使用常见指纹浏览器特征端口（`9222`、`9229`、`50325`、`54345`），且自动避让已被代理占用的端口。
-- **强制恒定时间鉴权**：除拒绝全部 `OPTIONS` 预检外，每个请求都必须携带有效 API Key（`hmac.compare_digest` 恒定时间比对），未鉴权直接返回 `401`。
-- **零跨域泄露**：响应不附带任何 `Access-Control-Allow-*` 头，固定返回 `Cache-Control: no-store`、`X-Content-Type-Options: nosniff`、`Server: local`，防止访问的网页通过浏览器探针读取本地接口。
-- **请求体上限**：JSON 请求体最大 `2 MiB`（`2097152` 字节），且根节点必须为 JSON 对象（`{...}`）。
+- **强制恒定时间鉴权与防爆破**：
+  - 所有 `/api/v1/*` 与 `/mcp` 请求均要求有效 `Authorization: Bearer <API_KEY>` / `X-API-Key`（恒定时间 `hmac.compare_digest` 比对），或在开启 Web 控制台后使用登录签发的 `HttpOnly; SameSite=Strict` 会话 Cookie；
+  - 远程登录密码采用加盐 **PBKDF2-HMAC-SHA256**（200,000 次迭代）存储，绝不明文保存或回传前端；
+  - 登录接口内置按源 IP 的失败计数与临时锁定（默认连续失败 5 次锁定 300 秒并返回 `429 Too Many Requests`）；
+  - 可选配置 **IP / CIDR 白名单**（如 `192.168.1.0/24, 100.64.0.0/10`），回环 `127.0.0.1`/`::1` 始终放行，白名单外来源返回 `403 Forbidden`。
+- **显式 RPC 白名单与零跨域泄露**：远程 Web 控制台调用的 `POST /api/v1/rpc` 严格受 `ALLOWED_REMOTE_RPC_METHODS` 白名单约束，禁止反射私有方法或系统级退出接口；所有响应均不附带任何 `Access-Control-Allow-*` 头，固定返回 `Cache-Control: no-store`、`X-Content-Type-Options: nosniff`、`Server: local`，Web 页面附带 `X-Frame-Options: DENY`。
+- **请求体上限**：JSON 请求体最大 `4 MiB`（`4194304` 字节）。
+
+> **公网/远程部署强烈建议**：若需跨网络远程管理，请优先通过 **Tailscale / WireGuard 私有组网**，或在 **Nginx / Caddy HTTPS 反向代理** 后监听 `127.0.0.1`，并务必设置强远程登录密码 + IP/CIDR 白名单，切勿直接将明文 HTTP 端口裸露于公网。
 
 ---
 
@@ -88,6 +94,15 @@ X-API-Key: neb_xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
 | `POST` | `/api/v1/profiles/<id_or_code>/close` | 优雅关闭指定环境（路径传标识） |
 | `POST` | `/api/v1/profiles/<id_or_code>/probe` | 经环境专属代理测速，并可选同步 GeoIP 时区与语言 |
 | `POST` | `/api/v1/profiles/<id_or_code>/footprint` | 为已停止的环境离线生成真实 Chromium 158 浏览历史、书签与快捷方式 |
+| `POST` | `/api/v1/profiles/batch/open` | 批量打开多个环境（支持 `interval_ms` 错峰、`skip_running`、`cdp`、`allow_direct`） |
+| `POST` | `/api/v1/profiles/batch/close` | 批量优雅关闭多个运行中的环境 |
+| `POST` | `/api/v1/profiles/batch/group` | 批量移动环境分组（`group_id` 为 `null` 表示移出分组） |
+| `POST` | `/api/v1/profiles/batch/node` | 批量分配代理节点（`mode`: `single` / `group_sequential` / `group_random` / `clear`） |
+| `POST` | `/api/v1/profiles/batch/probe` | 并发上限受控的批量测速与时区语言同步（`sync_timezone`、`max_workers`） |
+| `POST` | `/api/v1/profiles/batch/export` | 批量导出 `.nebula` 文件包或 `mode="cloud_push"` 批量推送云端 |
+| `POST` | `/api/v1/profiles/batch/footprint` | 批量离线生成真实浏览痕迹 |
+| `POST` | `/api/v1/profiles/batch/delete` | 批量停止并删除多个环境（支持 `delete_data_dir`） |
+| `POST` / `DELETE` | `/mcp` | 原生 **Streamable HTTP MCP** 协议端点（JSON-RPC 2.0 + `Mcp-Session-Id` + 可选 SSE） |
 
 ---
 
@@ -438,3 +453,99 @@ finally:
    Aether Nebula 自编译的 Chromium `158.0.8127.36` 已内置补丁 `002-disable-runtime-enable.patch` 与 `003` 的 `navigator.webdriver=false` 处理，在保留正常 CDP 自动化能力的同时中和了经典的 `Runtime.enable` 侧信道检测。
 3. **跨设备启动环境会字体乱码或暴露宿主字体吗？**
    不会。通过 Local API 启动的环境同样由 `BrowserLauncher` 注入 `--fingerprint-font-dir`，自动按环境的 `platform`（Windows / macOS / Linux）私有加载对应开源字体包，与桌面 UI 手动启动行为 100% 一致。
+
+---
+
+## 7. 批量环境操作接口（v1.4.0 新增）
+
+所有 `/api/v1/profiles/batch/*` 端点均采用单条容错隔离，统一返回：
+
+```json
+{
+  "ok": true,
+  "data": {
+    "total": 3,
+    "succeeded": 2,
+    "failed": 1,
+    "results": [
+      { "profile_id": 1, "code": "ACC-001", "ok": true, "error": null, "data": { "...": "..." } },
+      { "profile_id": 2, "code": "ACC-002", "ok": false, "error": "环境尚未绑定代理节点", "data": null }
+    ]
+  },
+  "error": null
+}
+```
+
+示例：按节点分组轮询分配代理节点并批量测速同步时区：
+```bash
+# 1. 从节点分组 #2 顺序轮询分配代理节点
+curl -sS -X POST -H "Authorization: Bearer $NEBULA_KEY" -H "Content-Type: application/json" \
+  -d '{"profile_ids": ["ACC-001", "ACC-002", "ACC-003"], "mode": "group_sequential", "node_group_id": 2}' \
+  "$NEBULA_URL/api/v1/profiles/batch/node"
+
+# 2. 限制并发 4 路批量测速并自动校准时区与语言
+curl -sS -X POST -H "Authorization: Bearer $NEBULA_KEY" -H "Content-Type: application/json" \
+  -d '{"profile_ids": ["ACC-001", "ACC-002", "ACC-003"], "sync_timezone": true, "max_workers": 4}' \
+  "$NEBULA_URL/api/v1/profiles/batch/probe"
+```
+
+---
+
+## 8. 内置 Web 远程管理控制台（v1.4.0 新增，默认关闭）
+
+在桌面端点击 **「Local API → 本地 API & 远程控制台」**：
+1. 启用 Local HTTP API；
+2. 按需将监听地址设为 `127.0.0.1`（配合反向代理/SSH 隧道）或 `0.0.0.0` / 指定局域网 IP；
+3. 开启 **「启用内置 Web 远程控制台」**，设置远程登录密码（服务端仅保存加盐 PBKDF2-SHA256 哈希）并建议配置 IP/CIDR 白名单；
+4. 用任意现代浏览器访问控制台地址（如 `http://192.168.1.10:41283/`），通过登录锁屏验证后（签发 `HttpOnly; SameSite=Strict` 会话 Cookie），即可在局域网或远程服务器上以与桌面端完全一致的界面管理指纹环境、节点、云同步与 Mod。
+
+> 远程 Web 模式下，浏览器无法直接弹出服务器本地操作系统文件选择框，导出/导入支持直接输入服务器路径或使用剪贴板胶囊。
+
+---
+
+## 9. 原生双模式 MCP Server（AI Agent 接入指南，v1.4.0 新增）
+
+Aether Nebula 内置纯标准库 + `httpx` 实现的原生 **Model Context Protocol (MCP)** Server（兼容 `2025-03-26` 与 `2024-11-05`），支持以下两种传输模式：
+
+- **`stdio` 模式（本机推荐）**：
+  - 打包版：`Nebula.exe --mcp` / `aether-nebula --mcp` / `"/Applications/Aether Nebula.app/Contents/MacOS/Aether Nebula" --mcp`
+  - 源码运行：`python -m PrivateBrowserManager.mcp_server --stdio`
+  - 自动探测运行中的 Nebula Local API（优先代理转发，与桌面 UI 共享实时浏览器会话）；也可加 `--headless-vault /path/to/Vault` 在无界面服务器上独立拉起 Vault 运行！
+- **`Streamable HTTP` 模式（局域网 / 远程 Agent）**：
+  - 挂载在 `POST/DELETE http://<host>:<port>/mcp`，复用 Local API 的 `Authorization: Bearer <API_KEY>` 鉴权、IP 白名单与 `Mcp-Session-Id` 会话管理，支持普通 JSON 及 `Accept: text/event-stream` SSE 响应。
+
+### 9.1 已内置 27 个 MCP Tools 与 4 个 Resources
+- **环境/分组/节点/测速/痕迹（14 个）**：`list_profiles`、`get_profile`、`create_profile`、`update_profile`、`delete_profile`、`open_profile`、`close_profile`、`batch_open_profiles`、`batch_close_profiles`、`list_groups`、`list_nodes`（脱敏无明文密码）、`list_node_groups`、`probe_profile`、`generate_footprint`。
+- **云同步与 Mod（6 个）**：`cloud_sync_status`、`cloud_push_profile`、`cloud_pull_profile`、`cloud_backup_vault`、`list_mods`、`invoke_mod`。
+- **受控浏览器回环 CDP 页面操控（7 个，仅限 `127.0.0.1` 受控环境）**：`browser_list_tabs`、`browser_navigate`（严格白名单 `http://`/`https://`/`about:blank`）、`browser_screenshot`（返回 MCP `image/png` 视觉块）、`browser_get_page_content`（自动截断上限防上下文爆炸）、`browser_click`、`browser_type`、`browser_eval_js`（超时保护）。
+- **Resources（4 个）**：`nebula://status`、`nebula://profiles`、`nebula://nodes`（脱敏）、`nebula://mods`。
+
+### 9.2 客户端一键接入配置示例
+
+> 也可直接在桌面端 **「Local API → MCP 配置中心」** 一键复制含当前真实路径与密钥的 JSON 配置。
+
+#### Antigravity / Claude Desktop（`stdio` 模式）
+```json
+{
+  "mcpServers": {
+    "aether-nebula": {
+      "command": "python",
+      "args": ["-m", "PrivateBrowserManager.mcp_server", "--stdio"]
+    }
+  }
+}
+```
+
+#### Cursor / 远程 AI 客户端（`Streamable HTTP` 模式）
+```json
+{
+  "mcpServers": {
+    "aether-nebula": {
+      "url": "http://127.0.0.1:41283/mcp",
+      "headers": {
+        "Authorization": "Bearer neb_replace_with_your_key"
+      }
+    }
+  }
+}
+```

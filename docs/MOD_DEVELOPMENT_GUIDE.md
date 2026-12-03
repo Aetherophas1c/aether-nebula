@@ -1,8 +1,8 @@
-# Aether Nebula Mod 插件开发手册（Schema v1 · 适用于 v1.3.3）
+# Aether Nebula Mod 插件开发与商城发布手册（Schema v1 · 适用于 v1.4.0）
 
-本手册面向希望为 **Aether Nebula** 开发功能扩展（Mod）的开发者。
+本手册面向希望为 **Aether Nebula（PrivateBrowserManager）** 开发功能扩展（Mod）或上架到 **GitHub Mod 商城** 的开发者。
 
-Aether Nebula 的 Mod 系统采用 **「目录即插件 + 声明式权限 + 零 HTTP IPC + 加密盘隔离」** 架构：无需修改或重新编译主程序（`Nebula.exe` / `Aether Nebula.app` / `aether-nebula`），将 Mod 目录放入 `mods/` 即可热重载生效。
+Aether Nebula 的 Mod 系统采用 **「目录即插件 + 声明式权限 + 零 HTTP IPC + 加密盘隔离 + 二段确认热安装」** 架构：无需修改或重新编译主程序（`Nebula.exe` / `Aether Nebula.app` / `aether-nebula`），用户既可在客户端内置 **Mod 商城 / 从 GitHub 仓库一键安装**，也可手动将 Mod 目录放入 `mods/` 后热重载生效。
 
 ---
 
@@ -20,17 +20,15 @@ Aether Nebula 的 Mod 系统采用 **「目录即插件 + 声明式权限 + 零 
 
 ## 2. 目录结构与三端加载路径
 
-### 2.1 Mod 存放位置与优先级
+### 2.1 Mod 存放位置与优先级（v1.4.0 代码与运行数据分离）
 Nebula 启动或执行 **「Mod 扩展 → 热重载 Mods」** 时，按以下优先级扫描：
 
-1. **外部可插拔目录（优先，可覆盖同名内置 Mod）**：`{app_dir}/mods/<mod_id>/mod.json`
-   - **源码运行**：`{应用目录或加密盘}/mods/<mod_id>/`
-   - **Windows 安装版 / 便携版**：`Nebula.exe` 同级的 `mods/<mod_id>/`（安装器已对该目录赋予普通用户写权限）
-   - **macOS `.app`**：`Aether Nebula.app` 同级目录下的 `mods/<mod_id>/`（或当 `.app` 位于只读目录时的 `~/Library/Application Support/Aether Nebula/mods/<mod_id>/`）
-   - **Linux 便携版**：`aether-nebula` 同级的 `mods/<mod_id>/`
-2. **内置只读回退目录**（仅冻结打包时）：`{resource_dir}/mods/<mod_id>/`
+1. **用户安装的可写 Mod 代码目录（最高优先级，支持商城一键安装/更新/卸载）**：`{vault_root}/installed_mods/<mod_id>/mod.json`（未挂载工作区时回退到 `{app_dir}/installed_mods/`）
+   - 与 Mod 运行期数据目录 `{vault_root}/mods/<mod_id>/` **严格分离**；通过客户端卸载用户 Mod 仅删除 `installed_mods/<mod_id>/`，**绝不会误删**工作区内的 `ai_accounts.db` 等运行期数据！
+2. **外部手动放置目录**：`{app_dir}/mods/<mod_id>/mod.json`
+3. **内置只读回退目录**（冻结打包时）：`{resource_dir}/mods/<mod_id>/`
 
-> 外部目录优先级更高：放置与内置 Mod 同名的 `<mod_id>` 目录即可热覆盖，无需重新打包主程序。
+> 用户可在 **「Mod 扩展 → 已安装」** 中随时启用/禁用任意 Mod（状态持久化于加密库 `disabled_mods`），禁用后的 Mod 不会加载后端或注入界面槽位，且不删除文件。
 
 ### 2.2 标准目录布局
 ```text
@@ -201,7 +199,7 @@ def create_mod(context: Any) -> MyMod:
 - **Python 标准库**（`sqlite3`、`json`、`socket`、`hashlib`、`base64`、`http.client`、`pathlib`、`threading`、`re`、`datetime`、`urllib` 等）
 - **主程序已内置的三方库**：`httpx`（含 `socksio`）、`yaml`（PyYAML）
 
-**不要依赖未随主程序打包的 pip 包**（如 `playwright`、`selenium`、`requests`、`websockets`），否则冻结环境下会报 `ModuleNotFoundError`。若需通过 CDP 控制浏览器，可直接参考内置 官方 `ai_login` Mod 包（`nebula-mod-ai_login-v1.1.0.zip`）中 `cdp_injector.py` 的零依赖纯标准库 WebSocket 客户端实现。
+**不要依赖未随主程序打包的 pip 包**（如 `playwright`、`selenium`、`requests`、`websockets`），否则冻结环境下会报 `ModuleNotFoundError`。若需通过 CDP 控制浏览器，可直接参考内置 `PrivateBrowserManager/mods/ai_login/cdp_injector.py` 的零依赖纯标准库 WebSocket 客户端实现。
 
 ---
 
@@ -368,14 +366,14 @@ def create_mod(context: Any) -> HelloMod:
 
 ## 7. 完整参考实现：`ai_login` 内置 Mod
 
-仓库内置的生产级 Mod [`ai_login` 官方 Mod 归档](https://github.com/Aetherophas1c/aether-nebula/releases/latest) 完整示范了所有能力：
+仓库内置的生产级 Mod [`PrivateBrowserManager/mods/ai_login/`](../PrivateBrowserManager/mods/ai_login/) 完整示范了所有能力：
 
-- `mod.json`：双挂载点（`topbar` + `profile_row`）与全部 4 项权限声明；
-- `parsers.py`：ChatGPT / Grok / Claude / Gemini 凭据解析、3800 字节分片 Cookie 构造与敏感文本脱敏；
-- `store.py`：写入工作区的独立 WAL SQLite 账号库及在线快照备份；
-- `cdp_injector.py`：纯标准库 loopback WebSocket CDP 客户端；
-- `backend.py`：`create_mod` 入口、经代理在线验活、CDP 注入与「纯净模式重开」编排；
-- `panel.html` / `panel.js` / `panel.css`：适配 v1.3.3 Warm Alabaster / Warm Obsidian 双主题的前端面板。
+- [`mod.json`](../PrivateBrowserManager/mods/ai_login/mod.json)：双挂载点（`topbar` + `profile_row`）与全部 4 项权限声明；
+- [`parsers.py`](../PrivateBrowserManager/mods/ai_login/parsers.py)：ChatGPT / Grok / Claude / Gemini 凭据解析、3800 字节分片 Cookie 构造与敏感文本脱敏；
+- [`store.py`](../PrivateBrowserManager/mods/ai_login/store.py)：写入工作区的独立 WAL SQLite 账号库及在线快照备份；
+- [`cdp_injector.py`](../PrivateBrowserManager/mods/ai_login/cdp_injector.py)：纯标准库 loopback WebSocket CDP 客户端；
+- [`backend.py`](../PrivateBrowserManager/mods/ai_login/backend.py)：`create_mod` 入口、经代理在线验活、CDP 注入与「纯净模式重开」编排；
+- [`panel.html`](../PrivateBrowserManager/mods/ai_login/panel.html) / [`panel.js`](../PrivateBrowserManager/mods/ai_login/panel.js) / [`panel.css`](../PrivateBrowserManager/mods/ai_login/panel.css)：适配 v1.3.3 Warm Alabaster / Warm Obsidian 双主题的前端面板。
 
 ---
 
@@ -387,7 +385,7 @@ def create_mod(context: Any) -> HelloMod:
 2. 点击 **「热重载 Mods」**（宿主会依次执行 `on_vault_close()` → 清理 `nebula_mods.<id>` 缓存与旧 `<style>` → 重新加载代码 → 执行 `on_vault_open()`）。
 
 ### 8.2 端到端单元测试
-可参考 客户端内热重载或本地单元测试，使用 `ManagerAPI` + `tmp_path` 编写自动化测试：
+可参考 [`PrivateBrowserManager/tests/test_mods_and_ai_login.py`](../PrivateBrowserManager/tests/test_mods_and_ai_login.py)，使用 `ManagerAPI` + `tmp_path` 编写自动化测试：
 
 ```python
 import json
@@ -399,7 +397,7 @@ def test_my_mod(tmp_path):
     base_dir = tmp_path / "app"
     vault_root = tmp_path / "vault"
     vault_root.mkdir()
-    shutil.copytree("mods/my_mod", base_dir / "mods" / "my_mod")
+    shutil.copytree("PrivateBrowserManager/mods/my_mod", base_dir / "mods" / "my_mod")
     cfg = base_dir / "config.local.json"
     cfg.write_text(json.dumps({"vault_root": str(vault_root)}), encoding="utf-8")
 
@@ -418,9 +416,26 @@ pytest PrivateBrowserManager/tests -v
 
 ---
 
-## 9. 分发与安装指南（给最终用户）
+## 9. 分发、GitHub Mod 商城与第三方仓库安装（v1.4.0）
 
-1. 将 `mods/<mod_id>/` 打包为 ZIP（**不要**包含 `__pycache__/`、`.pyc` 或任何个人数据库/日志）；
-2. 用户解压到 Nebula 安装目录的 `mods/` 下（保证存在 `mods/<mod_id>/mod.json`）；
-3. 启动 Nebula 或点击 **「Mod 扩展 → 热重载 Mods」** 即可生效；
-4. 卸载时先安全关闭 Nebula，删除 `mods/<mod_id>/` 即可；工作区内的 Mod 数据位于 `{vault_root}/mods/<mod_id>/`，可按需保留或清理。
+### 9.1 客户端一键安装来源
+用户可通过 **「Mod 扩展」** 弹窗中的 3 个标签页管理扩展：
+1. **官方 Mod 商城**：拉取 `mod-store/catalog.json`（支持本地 ETag 缓存、镜像前缀、代理与 `registry/mods.json` 兜底），展示官方校验的扩展、权限声明与更新提醒；
+2. **从任意 GitHub 仓库安装**：支持直接输入 `owner/repo`、GitHub 仓库 URL、GitHub Releases URL 或 `nebula-mod-<id>-v<ver>.zip` 直链（自动解析 Release 资产并支持源码 zipball 自动定位 `mod.json` 子目录）；
+3. **强制二段确认与安全校验**：下载阶段仅写入暂存区，客户端会强制执行 HTTPS-only + SSRF 私有 IP 拦截、官方包 **SHA-256 强校验**、Zip Slip / 符号链接 / Zip Bomb 防护及 `mod.json` 合法性校验，随后弹窗向用户展示**完整权限清单、版本号、来源 URL 与 SHA-256**，用户显式确认后才原子解压至 `{vault_root}/installed_mods/<mod_id>/` 并立即 `reload_mods()` 热加载生效。
+
+### 9.2 第三方仓库打包与上架规范
+1. 使用官方脚本打包并校验（自动排除 `__pycache__`、`.pyc`、`.db`、`.log` 并生成 `SHA256SUMS.txt`）：
+   ```bash
+   python3 scripts/package_mods.py --output-dir dist/mods
+   ```
+2. 在你的 GitHub 仓库发布 Release，上传 `nebula-mod-<mod_id>-v<version>.zip`（或直接在仓库根目录 / `mods/<mod_id>/` 维护合法的 `mod.json` + `backend.py`）；
+3. 如需提交至官方 Mod 商城，在 `mod-store/submissions/<mod_id>.json` 添加清单（包含 `id`、`name`、`version`、`download_url`、`sha256`、`permissions`、`platforms` 等字段），运行 CI 校验后提交 PR：
+   ```bash
+   python3 scripts/package_mods.py \
+     --validate-registry registry/mods.json \
+     --validate-store mod-store/catalog.json \
+     --validate-submissions mod-store/submissions \
+     --validate-template
+   ```
+4. 手动卸载或客户端点击「卸载」均只移除用户安装代码目录，工作区运行期数据（`{vault_root}/mods/<mod_id>/`）默认安全保留。

@@ -1,41 +1,51 @@
 # Aether Nebula — 官方客户端下载与 Mod 商城仓库
 
-**Aether Nebula** 是一款跨平台隐私防关联指纹浏览器管理控制台（桌面原生 WebView 零管理端口架构 + **Xray / Mihomo** 双引擎代理隔离 + 深度定制 **Fingerprint-Chromium `158.0.8127.36`** 内核 + 可插拔 Mod 扩展体系）。
+**Aether Nebula** 是一款跨平台隐私防关联指纹浏览器管理控制台（桌面原生 WebView 零管理端口架构 + **Xray / Mihomo** 双引擎代理隔离 + 深度定制 **Fingerprint-Chromium `158.0.8127.36`** 内核 + **WebDAV/S3 端到端加密云同步** + **GitHub Mod 商城** + **远程 Web 控制台 & 双模式原生 MCP Server**）。
 
 > 本仓库为 **Aether Nebula 官方客户端发布分发、使用文档与 Mod 商城（`mod-store/`）公开仓库**。所有平台客户端安装包与官方 Mod 归档均托管在 **[GitHub Releases](https://github.com/Aetherophas1c/aether-nebula/releases)**。
 
 ---
 
-## 最新版本下载：`v1.3.5`
+## 最新版本下载：`v1.4.0`
 
-前往 **[v1.3.5 Release 页面](https://github.com/Aetherophas1c/aether-nebula/releases/tag/v1.3.5)** 或直接点击下方链接下载（内置硬核定制 `Fingerprint-Chromium 158.0.8127.36`、三端离线字体包及 `Xray` / `Mihomo` 双代理核心，开箱即用）：
+前往 **[v1.4.0 Release 页面](https://github.com/Aetherophas1c/aether-nebula/releases/tag/v1.4.0)** 或直接点击下方链接下载（内置硬核定制 `Fingerprint-Chromium 158.0.8127.36`、三端离线字体包及 `Xray` / `Mihomo` 双代理核心，开箱即用）：
 
 | 操作系统与架构 | 安装包 / 便携版下载直链 | 大小 |
 | :--- | :--- | ---: |
-| **Windows x64（安装版，推荐）** | [Aether-Nebula-Setup-1.3.5-x64.exe](https://github.com/Aetherophas1c/aether-nebula/releases/download/v1.3.5/Aether-Nebula-Setup-1.3.5-x64.exe) | 225 MB |
-| **Windows x64（免安装便携版）** | [Aether-Nebula-v1.3.5-win-x64-portable.zip](https://github.com/Aetherophas1c/aether-nebula/releases/download/v1.3.5/Aether-Nebula-v1.3.5-win-x64-portable.zip) | 295 MB |
-| **Windows ARM64（安装版）** | [Aether-Nebula-Setup-1.3.5-arm64.exe](https://github.com/Aetherophas1c/aether-nebula/releases/download/v1.3.5/Aether-Nebula-Setup-1.3.5-arm64.exe) | 209 MB |
-| **Windows ARM64（便携版）** | [Aether-Nebula-v1.3.5-win-arm64-portable.zip](https://github.com/Aetherophas1c/aether-nebula/releases/download/v1.3.5/Aether-Nebula-v1.3.5-win-arm64-portable.zip) | 281 MB |
-| **macOS Apple Silicon (M1/M2/M3/M4)** | [Aether-Nebula-v1.3.5-macos-arm64.dmg](https://github.com/Aetherophas1c/aether-nebula/releases/download/v1.3.5/Aether-Nebula-v1.3.5-macos-arm64.dmg) | 275 MB |
-| **macOS Intel (`x86_64`)** | [Aether-Nebula-v1.3.5-macos-x86_64.dmg](https://github.com/Aetherophas1c/aether-nebula/releases/download/v1.3.5/Aether-Nebula-v1.3.5-macos-x86_64.dmg) | 292 MB |
-| **Linux x64（便携版）** | [Aether-Nebula-v1.3.5-linux-x64.tar.gz](https://github.com/Aetherophas1c/aether-nebula/releases/download/v1.3.5/Aether-Nebula-v1.3.5-linux-x64.tar.gz) | 386 MB |
-| **Linux ARM64（便携版）** | [Aether-Nebula-v1.3.5-linux-arm64.tar.gz](https://github.com/Aetherophas1c/aether-nebula/releases/download/v1.3.5/Aether-Nebula-v1.3.5-linux-arm64.tar.gz) | 471 MB |
-| **官方 Mod 归档 (`ai_login` v1.1.0)** | [nebula-mod-ai_login-v1.1.0.zip](https://github.com/Aetherophas1c/aether-nebula/releases/download/v1.3.5/nebula-mod-ai_login-v1.1.0.zip) | 31 KB |
-| **SHA-256 校验清单** | [SHA256SUMS.txt](https://github.com/Aetherophas1c/aether-nebula/releases/download/v1.3.5/SHA256SUMS.txt) | 934 B |
+| **Windows x64（安装版，推荐）** | [Aether-Nebula-Setup-1.4.0-x64.exe](https://github.com/Aetherophas1c/aether-nebula/releases/download/v1.4.0/Aether-Nebula-Setup-1.4.0-x64.exe) | 225 MB |
+| **Windows x64（免安装便携版）** | [Aether-Nebula-v1.4.0-win-x64-portable.zip](https://github.com/Aetherophas1c/aether-nebula/releases/download/v1.4.0/Aether-Nebula-v1.4.0-win-x64-portable.zip) | 295 MB |
+| **Windows ARM64（安装版）** | [Aether-Nebula-Setup-1.4.0-arm64.exe](https://github.com/Aetherophas1c/aether-nebula/releases/download/v1.4.0/Aether-Nebula-Setup-1.4.0-arm64.exe) | 209 MB |
+| **Windows ARM64（便携版）** | [Aether-Nebula-v1.4.0-win-arm64-portable.zip](https://github.com/Aetherophas1c/aether-nebula/releases/download/v1.4.0/Aether-Nebula-v1.4.0-win-arm64-portable.zip) | 281 MB |
+| **macOS Apple Silicon (M1/M2/M3/M4)** | [Aether-Nebula-v1.4.0-macos-arm64.dmg](https://github.com/Aetherophas1c/aether-nebula/releases/download/v1.4.0/Aether-Nebula-v1.4.0-macos-arm64.dmg) | 275 MB |
+| **macOS Intel (`x86_64`)** | [Aether-Nebula-v1.4.0-macos-x86_64.dmg](https://github.com/Aetherophas1c/aether-nebula/releases/download/v1.4.0/Aether-Nebula-v1.4.0-macos-x86_64.dmg) | 291 MB |
+| **Linux x64（便携版）** | [Aether-Nebula-v1.4.0-linux-x64.tar.gz](https://github.com/Aetherophas1c/aether-nebula/releases/download/v1.4.0/Aether-Nebula-v1.4.0-linux-x64.tar.gz) | 386 MB |
+| **Linux ARM64（便携版）** | [Aether-Nebula-v1.4.0-linux-arm64.tar.gz](https://github.com/Aetherophas1c/aether-nebula/releases/download/v1.4.0/Aether-Nebula-v1.4.0-linux-arm64.tar.gz) | 471 MB |
+| **官方 Mod 归档 (`ai_login` v1.1.0)** | [nebula-mod-ai_login-v1.1.0.zip](https://github.com/Aetherophas1c/aether-nebula/releases/download/v1.4.0/nebula-mod-ai_login-v1.1.0.zip) | 31 KB |
+| **SHA-256 校验清单** | [SHA256SUMS.txt](https://github.com/Aetherophas1c/aether-nebula/releases/download/v1.4.0/SHA256SUMS.txt) | 934 B |
 
 ### 首次安装说明
 
-- **Windows**：直接运行 `Aether-Nebula-Setup-1.3.5-<arch>.exe`（自动检查 WebView2 运行时与防火墙防直连规则），或解压 `portable.zip` 运行 `Nebula.exe`。
+- **Windows**：直接运行 `Aether-Nebula-Setup-1.4.0-<arch>.exe`（自动检查 WebView2 运行时与防火墙防直连规则），或解压 `portable.zip` 运行 `Nebula.exe`（支持 `Nebula.exe --mcp` 作为 stdio MCP Server 启动）。
 - **macOS**：将 `Aether Nebula.app` 拖入「应用程序（Applications）」。因应用采用本地 Ad-hoc 签名，首次打开若系统提示无法验证开发者，在「终端 (Terminal)」执行一次以下命令（无需密码，1 秒完成）：
   ```bash
   xattr -cr "/Applications/Aether Nebula.app"
   ```
-- **Linux**：解压 `.tar.gz` 后运行 `./aether-nebula`（可按需配置 `aether-nebula.desktop.in` 快捷方式）。
+- **Linux**：解压 `.tar.gz` 后运行 `./aether-nebula`（支持 `./aether-nebula --mcp` 启动 stdio MCP Server，可按需配置 `aether-nebula.desktop.in` 快捷方式）。
 - **校验完整性**：下载 `SHA256SUMS.txt` 后执行 `sha256sum -c SHA256SUMS.txt --ignore-missing`（Windows PowerShell 使用 `Get-FileHash <文件名> -Algorithm SHA256`）。
 
 ---
 
-## v1.3.5 更新亮点（跨平台指纹一致性全面加固）
+## v1.4.0 重大版本升级亮点
+
+- **WebDAV / S3 端到端加密云同步与整库快照备份**：零重型依赖原生支持 WebDAV（Nextcloud / 坚果云 / Alist / 群晖，含 Basic & Digest Auth）与 S3 兼容对象存储（纯标准库 AWS SigV4，兼容 Cloudflare R2 / AWS S3 / MinIO / 阿里云 OSS / 腾讯云 COS）；全部单环境 `.nebula` 与整库快照均强制使用 `NEBENC01`（PBKDF2 + CTR + HMAC-SHA256）客户端加密上传，支持三向差异对比、显式冲突策略（覆盖本地 / 覆盖云端 / 另存为新环境）、环境关闭后自动异步同步、定时整库快照轮转与恢复前自动本地安全备份。
+- **指纹环境多选与悬浮批量操作栏**：环境列表新增固定勾选列、全选当前页与 **Shift + 点击连续范围多选**，悬浮批量栏支持批量错峰打开、批量关闭、批量移动分组、批量分配代理节点（单节点 / 按节点分组顺序轮询 / 随机分配 / 解绑）、并发受控批量测速与时区校准、批量生成浏览痕迹、批量导出 `.nebula` 或批量云推送、批量删除（单条容错隔离并汇总明细），同步开放 REST `/api/v1/profiles/batch/*` 端点。
+- **内置 GitHub Mod 商城与热重载一键安装**：支持官方商城索引（ETag 缓存 + `registry/mods.json` 兜底 + 镜像/代理）及任意 GitHub 仓库/Release/`.zip` 直装；强制「下载预览权限与 SHA-256 → 用户显式确认 → 原子安装热重载」二段流程，具备 HTTPS-only / SSRF / Zip Slip / 符号链接 / Zip Bomb 多重防护；用户安装目录（`installed_mods/`）与运行期数据目录（`mods/`）严格分离，支持单 Mod 持久化启用/禁用与安全卸载（绝不误删业务库）。
+- **GitHub Releases 客户端自动更新**：严格 SemVer 2.0.0 版本比对（覆盖任意 patch/minor/major 更新）、精准匹配当前 OS × 架构安装包、强制 SHA-256 校验（失败自动删包拒绝执行）、可取消流式下载与实时进度/速率展示、应用更新前优雅关闭全部浏览器与网关进程，并支持镜像前缀、代理、预发布通道与忽略版本。
+- **内置 Web 远程管理控制台 & 双模式原生 MCP Server（AI Agent 接入）**：
+  - **Web 远程控制台（默认严格关闭、默认仅绑定 `127.0.0.1`）**：按需开启后可在浏览器远程登录完整离线 UI，具备加盐 PBKDF2-SHA256 密码、`HttpOnly; SameSite=Strict` 会话 Cookie、按源 IP 防爆破锁定（`429`）、IP/CIDR 白名单（`403`）、显式 `/api/v1/rpc` 方法白名单与零 CORS 泄露。
+  - **双模式原生 MCP Server**：支持 **`stdio`**（`Nebula --mcp` / `python -m PrivateBrowserManager.mcp_server --stdio`，自动连接运行中实例或 `--headless-vault` 独立运行）与 **`Streamable HTTP`**（`/mcp` 端点，含 `Mcp-Session-Id` 与 SSE），内置 **27 个 MCP Tools**（含 7 个仅限 `127.0.0.1` 受控环境的回环 CDP 浏览操控工具）与 **4 个 Resources**，客户端内附「MCP 配置中心」一键复制 Antigravity / Claude Desktop / Cursor JSON 配置。
+
+### v1.3.5 更新内容
 
 - **Windows 10（含 LTSC / 精简版）深度兼容与标题版本号修复**：在客户端与安装器中自动检测缺失 Xbox Game Bar（`ms-gamingoverlay` 协议无处理器）的 Win10 环境并静默写入用户级 `HKCU` GameDVR 抑制项，彻底消除「需要使用新应用以打开此 ms-gamingoverlay 链接」弹窗（无需管理员权限，零指纹影响）；启动前主动检测 `.NET Framework 4.6.2+` 与 Edge WebView2 运行时（支持离线放置 `bin/WebView2Runtime`），阻断 Win10 缺失 WebView2 时静默降级 IE11 白屏；启用 Per-Monitor DPI V2 清晰度适配，并将桌面窗口标题版本号改为动态同步 `APP_VERSION`。
 - **屏幕、DPR、CSS 媒体查询与 `Sec-CH-DPR` 请求头三端完全一致**：新增 Chromium 158 底层补丁 `016-screen-and-display-parity.patch`，在 Blink 原生层统一覆写 `window.screen`（含按伪装平台扣除系统任务栏/菜单栏后的 `availWidth/availHeight/availTop`、`colorDepth=24`、`isExtended=false`）、`outerWidth/outerHeight/screenX/screenY` 安全边界钳制、`window.devicePixelRatio`、`@media (device-width / device-height / resolution / color / color-gamut / dynamic-range / pointer / hover)`、HTTP `Sec-CH-DPR` / `DPR` Client Hints 以及同源 `iframe` 一致性；应用层同步持久化 `screen_resolution` 与 `device_scale_factor`（新建与订阅批量创建环境均自动按平台赋默认值 `1920x1080 / 1x` 或 `1440x900 / 2x`），消除跨机复制后 `hwid` 硬件编号跳变、Retina 缩放漂移及触屏/HDR 显示器泄漏。
