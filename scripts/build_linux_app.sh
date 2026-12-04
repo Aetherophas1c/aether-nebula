@@ -251,10 +251,18 @@ if (( BUNDLE_BINARIES == 1 )); then
     fi
   done
   if [[ -x "$PKG_DIR/bin/chromium/chrome" ]]; then
+    if [[ ! -f "$PKG_DIR/bin/chromium/chrome_crashpad_handler" ]]; then
+      echo "[ERROR] Missing required Linux Chromium runtime helper: $PKG_DIR/bin/chromium/chrome_crashpad_handler" >&2
+      exit 1
+    fi
     mkdir -p "$STAGE_DIR/bin/chromium"
     cp -a "$PKG_DIR/bin/chromium/." "$STAGE_DIR/bin/chromium/"
+    chmod 755 "$STAGE_DIR/bin/chromium/chrome" "$STAGE_DIR/bin/chromium/chrome_crashpad_handler"
+    if [[ -f "$STAGE_DIR/bin/chromium/chromedriver" ]]; then
+      chmod 755 "$STAGE_DIR/bin/chromium/chromedriver"
+    fi
     find "$STAGE_DIR/bin/chromium" -type f -name "*.pdb" -delete
-    echo "  [BUNDLED] bin/chromium/chrome"
+    echo "  [BUNDLED] bin/chromium/chrome (+ chrome_crashpad_handler)"
   else
     echo "  [WARN] Missing $PKG_DIR/bin/chromium/chrome"
   fi

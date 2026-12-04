@@ -18,6 +18,7 @@ import os
 from pathlib import Path
 import plistlib
 import re
+import shutil
 import signal
 import socket
 import subprocess
@@ -75,12 +76,53 @@ PLATFORM_GENERIC_FONTS: dict[str, dict[str, str]] = {
     },
 }
 
-STRICT_SOFTWARE_RASTER_FLAGS: tuple[str, ...] = (
+# Windows Scheme A (default): native Microsoft D3D11 WARP software rasterizer +
+# pure CPU 2D Canvas. Keeps DirectComposition SwapChain on the exact same WARP
+# ID3D11Device (with Skia Graphite automatically disabled -> zero black screen),
+# preserves WebGL1/WebGL2 & WebGPU (with patch 004 exempting --enable-unsafe-webgpu
+# from bad_flags_prompt and patch 011 spoofing GPU/WebGL/WebGPU metadata), and
+# yields bit-identical canvas/glimg across NVIDIA, AMD, and Intel Windows hosts.
+STRICT_SOFTWARE_RASTER_FLAGS_WINDOWS: tuple[str, ...] = (
+    "--use-gl=angle",
+    "--use-angle=d3d11-warp",
+    "--enable-unsafe-webgpu",
+    "--disable-accelerated-2d-canvas",
+)
+
+# Windows Scheme B (explicit opt-in via NEBULA_WIN_STRICT_RASTER_BACKEND=swiftshader):
+# disables GPU compositing to bypass DirectComposition SwapChain deadlock while
+# routing WebGL through SwiftShader and 2D Canvas through CPU Skia.
+STRICT_SOFTWARE_RASTER_FLAGS_WINDOWS_SWIFTSHADER: tuple[str, ...] = (
+    "--disable-gpu",
+    "--disable-gpu-compositing",
+    "--enable-unsafe-swiftshader",
+    "--disable-accelerated-2d-canvas",
+)
+
+# Linux: ANGLE SwiftShader + CPU 2D Canvas + software window compositing to avoid
+# desktop compositor artifacts while keeping WebGL1/WebGL2 + patch 011 intact.
+STRICT_SOFTWARE_RASTER_FLAGS_LINUX: tuple[str, ...] = (
     "--use-gl=angle",
     "--use-angle=swiftshader",
     "--enable-unsafe-swiftshader",
     "--disable-accelerated-2d-canvas",
+    "--disable-gpu-compositing",
 )
+
+# Backwards-compatible alias referencing the Linux SwiftShader tuple.
+STRICT_SOFTWARE_RASTER_FLAGS: tuple[str, ...] = STRICT_SOFTWARE_RASTER_FLAGS_LINUX
+
+# Safe GPU shader cache directories relative to a profile root.
+# Strictly excludes Cookies, Preferences, Local Storage, IndexedDB, History, and Bookmarks.
+_PROFILE_GPU_CACHE_RELDIRS: tuple[tuple[str, ...], ...] = (
+    ("Default", "GPUCache"),
+    ("Default", "DawnGraphiteCache"),
+    ("Default", "DawnWebGPUCache"),
+    ("GrShaderCache",),
+    ("GraphiteDawnCache",),
+    ("ShaderCache",),
+)
+_RASTER_MODE_MARKER = ".nebula_raster_mode"
 
 
 def default_generic_fonts_for_platform(platform: str | None) -> dict[str, dict[str, str]]:
@@ -118,20 +160,85 @@ def get_strict_software_raster_flags(
     enabled: Any,
     *,
     host_platform: str | None = None,
+    env: Mapping[str, str] | None = None,
 ) -> list[str]:
-    """Return deterministic software-rasterization flags for cross-GPU pixel parity.
+    """Return OS-appropriate software-rasterization flags for cross-GPU pixel parity.
 
-    When enabled on Windows or Linux hosts, forces ANGLE SwiftShader + unaccelerated
-    2D Canvas so machines with different physical GPUs (NVIDIA / AMD / Intel) render
-    identical WebGL ``glimg`` and 2D Canvas pixels while patch 011 continues spoofing
-    WebGL/WebGPU vendor/renderer metadata without triggering any bad-flags banner.
+    - Windows (default): D3D11 WARP + ``--enable-unsafe-webgpu`` + unaccelerated 2D Canvas
+      (fully compatible with DirectComposition, zero black screen, WebGL1/2 & WebGPU active,
+      patch 011 spoofs GPU/WebGL/WebGPU cleanly, zero bad-flags banner). Setting
+      ``NEBULA_WIN_STRICT_RASTER_BACKEND=swiftshader`` selects the ``--disable-gpu
+      --disable-gpu-compositing`` SwiftShader fallback.
+    - Linux: ANGLE SwiftShader + ``--disable-accelerated-2d-canvas`` + ``--disable-gpu-compositing``.
+    - macOS: ``[]``.
     """
     if not _parse_bool_flag(enabled, default=False):
         return []
     plat = (host_platform or sys.platform).lower()
     if plat == "darwin":
         return []
-    return list(STRICT_SOFTWARE_RASTER_FLAGS)
+    if plat.startswith("win") or plat in ("nt", "cygwin", "msys"):
+        env_map = os.environ if env is None else env
+        win_backend = str(env_map.get("NEBULA_WIN_STRICT_RASTER_BACKEND") or "").strip().lower()
+        if win_backend == "swiftshader":
+            return list(STRICT_SOFTWARE_RASTER_FLAGS_WINDOWS_SWIFTSHADER)
+        return list(STRICT_SOFTWARE_RASTER_FLAGS_WINDOWS)
+    return list(STRICT_SOFTWARE_RASTER_FLAGS_LINUX)
+
+
+def clear_profile_gpu_caches(profile_dir: Path) -> list[str]:
+    """Safely remove stale GPU/Dawn/GrShader cache directories inside ``profile_dir``.
+
+    Prevents black screens or rendering glitches when switching a profile between
+    physical GPU hardware acceleration and software rasterization (WARP / SwiftShader).
+    Never removes Cookies, Preferences, Local Storage, IndexedDB, History, or Bookmarks.
+    """
+    root = Path(profile_dir)
+    if not root.is_dir():
+        return []
+    removed: list[str] = []
+    for parts in _PROFILE_GPU_CACHE_RELDIRS:
+        target = root.joinpath(*parts)
+        if not target.exists():
+            continue
+        try:
+            if target.is_dir() and not target.is_symlink():
+                shutil.rmtree(target)
+                removed.append("/".join(parts))
+        except OSError:
+            pass
+    return removed
+
+
+def _sync_profile_raster_cache_state(
+    profile_dir: Path,
+    *,
+    strict_software_raster: bool,
+) -> list[str]:
+    """Clear stale GPU shader caches on strict-raster startup or hardware<->software toggles."""
+    root = Path(profile_dir)
+    root.mkdir(parents=True, exist_ok=True)
+    marker = root / _RASTER_MODE_MARKER
+    desired = "software" if strict_software_raster else "hardware"
+    previous: str | None = None
+    try:
+        if marker.is_file():
+            previous = marker.read_text(encoding="utf-8").strip().lower() or None
+    except OSError:
+        previous = None
+
+    removed: list[str] = []
+    # Always purge stale hardware GPU/Graphite shader caches before launching in
+    # strict software raster mode OR whenever transitioning back to hardware mode.
+    if strict_software_raster or (previous is not None and previous != desired):
+        removed = clear_profile_gpu_caches(root)
+
+    if previous != desired:
+        try:
+            marker.write_text(desired + "\n", encoding="utf-8")
+        except OSError:
+            pass
+    return removed
 
 
 def parse_screen_resolution(raw: Any) -> tuple[int, int] | None:
@@ -1337,6 +1444,13 @@ class BrowserLauncher:
                 lang,
                 platform=target_platform,
                 screen_dims=screen_dims,
+            )
+            _sync_profile_raster_cache_state(
+                profile_dir,
+                strict_software_raster=_parse_bool_flag(
+                    profile.get("strict_software_raster", False),
+                    default=False,
+                ),
             )
             # Patch 029 provides per-process --lang isolation natively on macOS;
             # avoid mutating the shared org.chromium.Chromium plist domain across

@@ -1119,7 +1119,7 @@
                         <span class="badge badge-slate mono" x-show="p.refresh_rate" x-text="p.refresh_rate + 'Hz'"></span>
                         <span class="badge badge-sky"
                               x-show="p.strict_software_raster"
-                              title="已开启跨机严格同像素模式：Windows/Linux 使用 SwiftShader ANGLE + 软件 2D Canvas 抹平不同显卡像素差异">同像素</span>
+                              title="已开启跨机严格同像素模式：Windows 使用微软 D3D11 WARP 软件光栅化 + 软件 2D Canvas，Linux 使用 SwiftShader ANGLE + 软件合成，抹平不同显卡像素差异">同像素</span>
                         <span class="badge"
                               :class="isPureMode(p) ? 'badge-amber' : 'badge-emerald'"
                               :title="isPureMode(p) ? '兼容排障模式（直出）：已禁用 Canvas / Audio 智能扰动' : '026 防篡改智能扰动已启用：各环境独立 Canvas / WebGL / Audio 指纹且通过防篡改检测'"
@@ -1670,7 +1670,7 @@
                 </span>
                 <div class="seq-row-text">
                   <div class="seq-row-title">跨机严格同像素模式（抹平不同物理显卡差异）</div>
-                  <div class="seq-row-desc">默认关闭：保留物理显卡硬件加速流畅体验。开启后在 Windows / Linux 上启用 SwiftShader ANGLE 与纯软件 2D Canvas 光栅化（仍正常伪装 GPU / WebGL / WebGPU），使不同品牌显卡（NVIDIA / AMD / Intel）跑出完全一致的 canvas 与 glimg 像素指纹。</div>
+                  <div class="seq-row-desc">默认关闭：保留物理显卡硬件加速流畅体验。开启后 Windows 使用微软 D3D11 WARP 软件光栅化（兼容 DirectComposition 无黑屏），Linux 使用 SwiftShader ANGLE 与软件合成，并统一禁用 2D Canvas 硬件加速、自动清理旧 GPU 着色器缓存（仍正常伪装 GPU / WebGL / WebGPU），使 NVIDIA / AMD / Intel 不同显卡跑出完全一致的 canvas 与 glimg 指纹。</div>
                 </div>
               </div>
               <label class="seq-switch" aria-label="跨机严格同像素模式">

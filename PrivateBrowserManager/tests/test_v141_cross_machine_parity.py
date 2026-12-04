@@ -34,7 +34,12 @@ from PrivateBrowserManager.browser_launcher import (
     GENERIC_FONT_SCRIPT_KEYS,
     PLATFORM_GENERIC_FONTS,
     STRICT_SOFTWARE_RASTER_FLAGS,
+    STRICT_SOFTWARE_RASTER_FLAGS_LINUX,
+    STRICT_SOFTWARE_RASTER_FLAGS_WINDOWS,
+    STRICT_SOFTWARE_RASTER_FLAGS_WINDOWS_SWIFTSHADER,
     _sync_profile_locale_prefs,
+    _sync_profile_raster_cache_state,
+    clear_profile_gpu_caches,
     default_generic_fonts_for_platform,
     get_strict_software_raster_flags,
 )
@@ -494,24 +499,109 @@ def test_strict_software_raster_flags_platform_matrix_and_deduplication(tmp_path
     assert get_strict_software_raster_flags("false", host_platform="win32") == []
     assert get_strict_software_raster_flags(True, host_platform="darwin") == []
 
-    for plat in ("win32", "linux"):
-        flags = get_strict_software_raster_flags(True, host_platform=plat)
-        assert tuple(flags) == STRICT_SOFTWARE_RASTER_FLAGS
+    # Windows default (Scheme A): D3D11 WARP compatible with DirectComposition (zero black screen)
+    win_flags = get_strict_software_raster_flags(True, host_platform="win32", env={})
+    assert tuple(win_flags) == STRICT_SOFTWARE_RASTER_FLAGS_WINDOWS
+    assert "--use-gl=angle" in win_flags
+    assert "--use-angle=d3d11-warp" in win_flags
+    assert "--enable-unsafe-webgpu" in win_flags
+    assert "--disable-accelerated-2d-canvas" in win_flags
+    assert "--use-angle=swiftshader" not in win_flags
+
+    # Windows explicit SwiftShader fallback (Scheme B): disables GPU compositing to avoid DComp deadlock
+    win_sw_flags = get_strict_software_raster_flags(
+        True,
+        host_platform="win32",
+        env={"NEBULA_WIN_STRICT_RASTER_BACKEND": "swiftshader"},
+    )
+    assert tuple(win_sw_flags) == STRICT_SOFTWARE_RASTER_FLAGS_WINDOWS_SWIFTSHADER
+    assert "--disable-gpu" in win_sw_flags
+    assert "--disable-gpu-compositing" in win_sw_flags
+    assert "--enable-unsafe-swiftshader" in win_sw_flags
+    assert "--disable-accelerated-2d-canvas" in win_sw_flags
+
+    # Linux: ANGLE SwiftShader + CPU 2D Canvas + software compositing
+    linux_flags = get_strict_software_raster_flags(True, host_platform="linux", env={})
+    assert tuple(linux_flags) == STRICT_SOFTWARE_RASTER_FLAGS_LINUX
+    assert "--use-angle=swiftshader" in linux_flags
+    assert "--disable-gpu-compositing" in linux_flags
 
     chrome = tmp_path / "chrome"
     chrome.write_text("", encoding="utf-8")
     launcher = BrowserLauncher(chrome, tmp_path / "profiles")
 
-    with patch.object(bl, "get_linux_gpu_fallback_flags", return_value=["--enable-unsafe-swiftshader", "--enable-unsafe-webgpu"]):
-        with patch.object(bl, "get_strict_software_raster_flags", return_value=list(STRICT_SOFTWARE_RASTER_FLAGS)):
+    with patch.object(
+        bl,
+        "get_linux_gpu_fallback_flags",
+        return_value=["--enable-unsafe-swiftshader", "--enable-unsafe-webgpu"],
+    ):
+        with patch.object(
+            bl,
+            "get_strict_software_raster_flags",
+            return_value=list(STRICT_SOFTWARE_RASTER_FLAGS_LINUX),
+        ):
             args = launcher.build_launch_args(_sample_profile(strict_software_raster=1))
-            for flag in STRICT_SOFTWARE_RASTER_FLAGS:
+            for flag in STRICT_SOFTWARE_RASTER_FLAGS_LINUX:
                 assert args.count(flag) == 1, f"Expected exactly 1 occurrence of {flag}"
 
     with patch.object(bl, "get_linux_gpu_fallback_flags", return_value=[]):
         args_off = launcher.build_launch_args(_sample_profile(strict_software_raster=0))
         assert "--disable-accelerated-2d-canvas" not in args_off
         assert "--use-angle=swiftshader" not in args_off
+        assert "--use-angle=d3d11-warp" not in args_off
+
+
+def test_gpu_shader_cache_cleanup_preserves_cookies_and_user_data(tmp_path: Path) -> None:
+    prof_dir = tmp_path / "P-GPU"
+    # Seed GPU shader caches
+    cache_dirs = [
+        prof_dir / "Default" / "GPUCache",
+        prof_dir / "Default" / "DawnGraphiteCache",
+        prof_dir / "Default" / "DawnWebGPUCache",
+        prof_dir / "GrShaderCache",
+        prof_dir / "GraphiteDawnCache",
+        prof_dir / "ShaderCache",
+    ]
+    for d in cache_dirs:
+        d.mkdir(parents=True, exist_ok=True)
+        (d / "data_0").write_bytes(b"stale-shader")
+
+    # Seed sensitive user data that MUST NEVER be touched
+    cookies = prof_dir / "Default" / "Network" / "Cookies"
+    cookies.parent.mkdir(parents=True, exist_ok=True)
+    cookies.write_bytes(b"sqlite-cookies-keep")
+    prefs = prof_dir / "Default" / "Preferences"
+    prefs.write_text('{"keep":true}', encoding="utf-8")
+    ls_dir = prof_dir / "Default" / "Local Storage"
+    ls_dir.mkdir(parents=True, exist_ok=True)
+    (ls_dir / "leveldb").write_bytes(b"keep-ls")
+
+    # Hardware -> Hardware on fresh profile preserves caches
+    removed_hw = _sync_profile_raster_cache_state(prof_dir, strict_software_raster=False)
+    assert removed_hw == []
+    assert (prof_dir / "Default" / "GPUCache").is_dir()
+
+    # Switching to strict_software_raster=True clears ONLY GPU shader caches
+    removed_sw = _sync_profile_raster_cache_state(prof_dir, strict_software_raster=True)
+    assert "Default/GPUCache" in removed_sw
+    assert "GrShaderCache" in removed_sw
+    assert "GraphiteDawnCache" in removed_sw
+    for d in cache_dirs:
+        assert not d.exists()
+    assert cookies.read_bytes() == b"sqlite-cookies-keep"
+    assert prefs.read_text(encoding="utf-8") == '{"keep":true}'
+    assert (ls_dir / "leveldb").read_bytes() == b"keep-ls"
+
+    # Re-create GPUCache and toggle software -> hardware: clears stale software shader cache too
+    (prof_dir / "Default" / "GPUCache").mkdir(parents=True, exist_ok=True)
+    (prof_dir / "Default" / "GPUCache" / "warp_0").write_bytes(b"warp")
+    removed_back = _sync_profile_raster_cache_state(prof_dir, strict_software_raster=False)
+    assert "Default/GPUCache" in removed_back
+    assert not (prof_dir / "Default" / "GPUCache").exists()
+    assert cookies.read_bytes() == b"sqlite-cookies-keep"
+
+    # Direct clear_profile_gpu_caches on nonexistent dir is a safe no-op
+    assert clear_profile_gpu_caches(tmp_path / "does_not_exist") == []
 
 
 def test_api_default_refresh_rate_strict_raster_transfer_and_cloud_sync_hash(
@@ -563,10 +653,15 @@ def test_api_default_refresh_rate_strict_raster_transfer_and_cloud_sync_hash(
         hash_off = api._compute_profile_local_hash(p_sw_off)
         assert hash_on != hash_off
 
-        # Seed Preferences so export locks webkit.webprefs.fonts too
+        # Seed Preferences + stale GPUCache; toggling strict_software_raster via update_profile clears GPUCache
         prof_dir = vault_root / "profiles" / p_sw["code"]
-        (prof_dir / "Default").mkdir(parents=True, exist_ok=True)
+        (prof_dir / "Default" / "GPUCache").mkdir(parents=True, exist_ok=True)
+        (prof_dir / "Default" / "GPUCache" / "data_0").write_bytes(b"stale")
         (prof_dir / "Default" / "Preferences").write_text("{}", encoding="utf-8")
+        assert api.update_profile(p_sw["id"], {"strict_software_raster": False})["ok"] is True
+        assert not (prof_dir / "Default" / "GPUCache").exists()
+        assert (prof_dir / "Default" / "Preferences").is_file()
+        assert api.update_profile(p_sw["id"], {"strict_software_raster": True})["ok"] is True
 
         bundle_path = tmp_path / "pixel_parity.nebula"
         exp = api.export_profile_file(
@@ -638,8 +733,12 @@ def test_ui_has_strict_software_raster_control_and_zero_external_urls() -> None:
     html = (REPO_ROOT / "PrivateBrowserManager" / "ui" / "index.html").read_text(encoding="utf-8")
     assert "strict_software_raster" in html
     assert "跨机严格同像素模式" in html
+    assert "D3D11 WARP" in html
     assert "一键设为 60 Hz" in html
     assert not re.search(r"https?://", html), "UI index.html must contain zero external URLs"
+
+    linux_sh = (REPO_ROOT / "scripts" / "build_linux_app.sh").read_text(encoding="utf-8")
+    assert "chrome_crashpad_handler" in linux_sh
 
 
 def test_all_v158_patches_are_lf_only() -> None:

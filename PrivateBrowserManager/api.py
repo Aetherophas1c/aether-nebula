@@ -40,6 +40,7 @@ try:
     from .browser_launcher import (
         BrowserLauncher,
         _sync_profile_locale_prefs,
+        clear_profile_gpu_caches,
         parse_device_scale_factor,
         parse_screen_resolution,
         resolve_chromium_executable,
@@ -122,6 +123,7 @@ except ImportError:  # Support running as `python PrivateBrowserManager/main.py`
     from browser_launcher import (  # type: ignore[no-redef]
         BrowserLauncher,
         _sync_profile_locale_prefs,
+        clear_profile_gpu_caches,
         parse_device_scale_factor,
         parse_screen_resolution,
         resolve_chromium_executable,
@@ -3215,6 +3217,14 @@ class ManagerAPI:
                     )
 
                 updated = self._db.update_profile(pid_num, fields)
+
+                raster_changed = bool(updated.get("strict_software_raster")) != bool(
+                    existing.get("strict_software_raster")
+                )
+                if raster_changed and not self._launcher.is_running(pid_num):
+                    vault_root = Path(str(self._config["vault_root"])).resolve()
+                    prof_dir = (vault_root / "profiles" / str(updated["code"])).resolve()
+                    clear_profile_gpu_caches(prof_dir)
 
                 xray_changed = (
                     updated.get("node_id") != existing.get("node_id")
