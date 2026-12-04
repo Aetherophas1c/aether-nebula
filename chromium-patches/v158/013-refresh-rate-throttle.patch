@@ -1,0 +1,95 @@
+diff --git a/third_party/blink/renderer/core/dom/scripted_animation_controller.h b/third_party/blink/renderer/core/dom/scripted_animation_controller.h
+--- a/third_party/blink/renderer/core/dom/scripted_animation_controller.h
++++ b/third_party/blink/renderer/core/dom/scripted_animation_controller.h
+@@ -136,6 +136,11 @@
+   HeapHashSet<Member<MediaQueryListListener>> media_query_list_listeners_set_;
+   double current_frame_time_ms_ = 0.0;
+   double current_frame_legacy_time_ms_ = 0.0;
++  double next_allowed_raf_ms_ = 0.0;
++  double last_host_frame_ms_ = 0.0;
++  double avg_host_interval_ms_ = 0.0;
++  uint32_t host_frame_samples_ = 0;
++  bool has_raf_throttle_state_ = false;
+ };
+ 
+ }  // namespace blink
+diff --git a/third_party/blink/renderer/core/dom/scripted_animation_controller.cc b/third_party/blink/renderer/core/dom/scripted_animation_controller.cc
+--- a/third_party/blink/renderer/core/dom/scripted_animation_controller.cc
++++ b/third_party/blink/renderer/core/dom/scripted_animation_controller.cc
+@@ -27,8 +27,11 @@
+ 
+ #include <algorithm>
+ 
++#include "base/command_line.h"
+ #include "base/containers/span.h"
+ #include "base/feature_list.h"
++#include "base/strings/string_number_conversions.h"
++#include "components/ungoogled/ungoogled_switches.h"
+ #include "third_party/blink/public/mojom/frame/lifecycle.mojom-blink.h"
+ #include "third_party/blink/renderer/core/animation/animation.h"
+ #include "third_party/blink/renderer/core/animation/animation_timeline.h"
+@@ -206,6 +209,64 @@
+   if (!GetExecutionContext())
+     return;
+ 
++  // Opt-in rAF refresh-rate cap (--fingerprint-refresh-rate=60) with phase
++  // accumulator so high-refresh (e.g. 278Hz) displays converge on target Hz.
++  static const int kTargetRefreshHz = []() -> int {
++    const base::CommandLine* cmd = base::CommandLine::ForCurrentProcess();
++    if (!cmd->HasSwitch(switches::kFingerprintRefreshRate)) {
++      return 0;
++    }
++    int hz = 0;
++    if (!base::StringToInt(
++            cmd->GetSwitchValueASCII(switches::kFingerprintRefreshRate), &hz) ||
++        hz < 30 || hz > 240) {
++      return 0;
++    }
++    return hz;
++  }();
++
++  if (kTargetRefreshHz > 0 && callback_collection_.HasFrameCallback()) {
++    const double target_interval_ms =
++        1000.0 / static_cast<double>(kTargetRefreshHz);
++
++    // Track host BeginMainFrame cadence with an EMA. If the host display is
++    // already at or below ~1.11x target Hz (e.g. 60Hz monitor targeting 60Hz),
++    // bypass phase throttling so minor vsync jitter never skips frames to 30Hz.
++    if (last_host_frame_ms_ > 0.0) {
++      const double host_dt = current_frame_time_ms_ - last_host_frame_ms_;
++      if (host_dt > 0.5 && host_dt < 200.0) {
++        if (host_frame_samples_ == 0) {
++          avg_host_interval_ms_ = host_dt;
++        } else {
++          avg_host_interval_ms_ =
++              avg_host_interval_ms_ * 0.8 + host_dt * 0.2;
++        }
++        if (host_frame_samples_ < 64) {
++          ++host_frame_samples_;
++        }
++      }
++    }
++    last_host_frame_ms_ = current_frame_time_ms_;
++
++    if (host_frame_samples_ >= 3 &&
++        avg_host_interval_ms_ >= target_interval_ms * 0.90) {
++      has_raf_throttle_state_ = false;
++    } else {
++      if (!has_raf_throttle_state_) {
++        next_allowed_raf_ms_ = current_frame_time_ms_ + target_interval_ms;
++        has_raf_throttle_state_ = true;
++      } else if (current_frame_time_ms_ + 1.5 < next_allowed_raf_ms_) {
++        ScheduleAnimationIfNeeded(cc::BeginMainFrameReason::kRAF);
++        return;
++      } else {
++        next_allowed_raf_ms_ += target_interval_ms;
++        if (next_allowed_raf_ms_ < current_frame_time_ms_) {
++          next_allowed_raf_ms_ = current_frame_time_ms_ + target_interval_ms;
++        }
++      }
++    }
++  }
++
+   callback_collection_.ExecuteFrameCallbacks(current_frame_time_ms_,
+                                              current_frame_legacy_time_ms_);
+ }

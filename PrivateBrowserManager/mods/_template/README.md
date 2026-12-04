@@ -11,10 +11,10 @@
 
 1. **复制模板目录**（目录名必须满足 `^[a-z0-9][a-z0-9_-]{0,31}$`）：
    ```bash
-   cp -r mods/_template mods/my_mod
+   cp -r PrivateBrowserManager/mods/_template PrivateBrowserManager/mods/my_mod
    ```
    如需改成其他 ID（例如 `cookie_sync`），请同步修改：
-   - 目录名：`mods/cookie_sync/`
+   - 目录名：`PrivateBrowserManager/mods/cookie_sync/`
    - `mod.json` 中的 `"id": "cookie_sync"`
    - `panel.js` 顶部的 `const MOD_ID = 'cookie_sync';`
 
@@ -69,4 +69,4 @@
 - **Vault 独占存储**：所有 SQLite/配置文件只能写入 `context.get_data_dir()`，并必须在 `on_vault_close()` 中关闭句柄。
 - **依赖边界**：仅依赖 Python 标准库及主程序内置的 `httpx` / `PyYAML`，确保冻结打包版直接可用。
 
-完整 SDK 文档请参阅 [`docs/MOD_DEVELOPMENT_GUIDE.md`](../../docs/MOD_DEVELOPMENT_GUIDE.md)。
+完整 SDK 文档请参阅 [`docs/MOD_DEVELOPMENT_GUIDE.md`](../../../docs/MOD_DEVELOPMENT_GUIDE.md)。

@@ -1,14 +1,27 @@
-# Aether Nebula — 官方客户端下载与 Mod 商城仓库
+# Aether Nebula
 
-**Aether Nebula** 是一款跨平台隐私防关联指纹浏览器管理控制台（桌面原生 WebView 零管理端口架构 + **Xray / Mihomo** 双引擎代理隔离 + 深度定制 **Fingerprint-Chromium `158.0.8127.36`** 内核 + **WebDAV/S3 端到端加密云同步** + **GitHub Mod 商城** + **远程 Web 控制台 & 双模式原生 MCP Server**）。
+**Aether Nebula** 是一款全栈开源的跨平台隐私防关联指纹浏览器管理控制台：桌面原生 WebView 零管理端口架构 + **Xray / Mihomo** 双引擎代理隔离 + 深度定制 **Fingerprint-Chromium `158.0.8127.36`** 17 补丁栈 + **WebDAV / S3 端到端加密云同步** + **内置 GitHub Mod 商城** + **远程 Web 控制台 & 双模式原生 MCP Server**。
 
-> 本仓库为 **Aether Nebula 官方客户端发布分发、使用文档与 Mod 商城（`mod-store/`）公开仓库**。所有平台客户端安装包与官方 Mod 归档均托管在 **[GitHub Releases](https://github.com/Aetherophas1c/aether-nebula/releases)**。
+> **开源协议**：本项目主程序与 Chromium 158 补丁栈采用 **[MIT License](LICENSE)** 开源；第三方运行时依赖、开源字体包及社区 Mod 数据集的独立许可见 **[THIRD_PARTY_LICENSES.md](THIRD_PARTY_LICENSES.md)**。
 
 ---
 
-## 最新版本下载：`v1.4.0`
+## 核心特性
 
-前往 **[v1.4.0 Release 页面](https://github.com/Aetherophas1c/aether-nebula/releases/tag/v1.4.0)** 或直接点击下方链接下载（内置硬核定制 `Fingerprint-Chromium 158.0.8127.36`、三端离线字体包及 `Xray` / `Mihomo` 双代理核心，开箱即用）：
+- **零管理端口桌面架构 & 100% 离线前端**：PyWebView 原生窗口（Edge WebView2 / WKWebView / WebKitGTK）以 `http_server=False` 纯 IPC 通信；前端 UI 与所有 Mod 界面均由 CI 静态审计保证零 `http(s)://` 外链请求，支持 Claude Warm Alabaster（浅色）/ Warm Obsidian（深色）双主题。
+- **跨平台指纹一致性（Fingerprint-Chromium `158.0.8127.36` · 17 补丁栈）**：见 [`chromium-patches/v158/`](chromium-patches/v158/README.md)。覆盖 UA / Client Hints、硬件并发与 8 GB 内存上限、ICU/V8 时区与原生 `--lang` 隔离、图内 DSP 音频微扰与 `48 kHz` 采样率对齐、三端进程私有字体注入、文本边界限定 Canvas 噪点、`ClientRects` 同步微偏、1:1 WebGL/WebGPU 硬件画像与扩展裁剪、全语种 `speechSynthesis` 隔离、自适应 rAF 刷新率、原生 Blink `window.screen` / DPR / CSS `@media` / `Sec-CH-DPR` 一致性。
+- **Xray / Mihomo 双引擎代理隔离与防泄露**：每个指纹环境独占本地 `127.0.0.1` SOCKS5 端口、黑洞兜底策略、Chromium `--host-resolver-rules` 防 DNS 泄露与 `--force-webrtc-ip-handling-policy=disable_non_proxied_udp` 防 WebRTC 泄露；支持 VLESS/Reality/链式代理及 Clash/Mihomo 订阅导入。
+- **加密盘门卫与跨系统环境迁移**：所有敏感数据库（`vault.db`）、浏览器目录、Cookie 与 Mod 数据严格隔离在加密工作区；支持 `.nebula` 加密文件包与剪贴板胶囊跨 Windows / macOS / Linux 迁移，自动处理 `os_crypt` 剥离与离线 CDP Cookie 还原。
+- **WebDAV / S3 端到端加密云同步与整库快照**：零重型依赖（纯标准库 + `httpx`）支持 WebDAV（Nextcloud / 坚果云 / Alist / 群晖）与 S3 兼容存储（Cloudflare R2 / AWS S3 / MinIO / 阿里云 OSS / 腾讯云 COS），全部数据上传前强制客户端 `NEBENC01`（PBKDF2 + CTR + HMAC-SHA256）加密，支持三向差异对比、显式冲突解决与定时快照轮转。
+- **环境多选与悬浮批量操作栏**：支持 Shift 范围多选，一键批量错峰启动、关闭、分组、轮询/随机分配代理节点、并发测速与时区校准、批量生成离线 Chromium 158 真实浏览足迹、批量导出/云推送与容错删除。
+- **内置 GitHub Mod 商城与零重编插件生态**：支持官方商城目录与任意 GitHub 仓库/Release `.zip` 二段安全安装（HTTPS-only / SSRF 防护 / Zip Slip / 符号链接 / Zip Bomb 校验 + SHA-256 摘要 + 权限预览确认后原子热重载）；自下个客户端版本起客户端默认零内置 Mod，全部社区插件按需一键安装。
+- **可选远程 Web 控制台 & 双模式原生 MCP Server（AI Agent 接入）**：默认严格关闭且仅绑定 `127.0.0.1`；开启后支持浏览器远程管理（PBKDF2 密码、`HttpOnly; SameSite=Strict` 会话、IP/CIDR 白名单与防爆破锁定）以及 **`stdio`**（`--mcp`）与 **`Streamable HTTP`**（`/mcp`）双模式 MCP Server，提供 **27 个 MCP Tools** 与 **4 个 Resources**。
+
+---
+
+## 预编译客户端下载（`v1.4.0`）
+
+前往 **[GitHub Releases (`v1.4.0`)](https://github.com/Aetherophas1c/aether-nebula/releases/tag/v1.4.0)** 或直接下载对应平台安装包（已内置定制 `Fingerprint-Chromium 158.0.8127.36`、三端开源度量兼容字体包及 `Xray` / `Mihomo` 双核心）：
 
 | 操作系统与架构 | 安装包 / 便携版下载直链 | 大小 |
 | :--- | :--- | ---: |
@@ -16,7 +29,7 @@
 | **Windows x64（免安装便携版）** | [Aether-Nebula-v1.4.0-win-x64-portable.zip](https://github.com/Aetherophas1c/aether-nebula/releases/download/v1.4.0/Aether-Nebula-v1.4.0-win-x64-portable.zip) | 295 MB |
 | **Windows ARM64（安装版）** | [Aether-Nebula-Setup-1.4.0-arm64.exe](https://github.com/Aetherophas1c/aether-nebula/releases/download/v1.4.0/Aether-Nebula-Setup-1.4.0-arm64.exe) | 209 MB |
 | **Windows ARM64（便携版）** | [Aether-Nebula-v1.4.0-win-arm64-portable.zip](https://github.com/Aetherophas1c/aether-nebula/releases/download/v1.4.0/Aether-Nebula-v1.4.0-win-arm64-portable.zip) | 281 MB |
-| **macOS Apple Silicon (M1/M2/M3/M4)** | [Aether-Nebula-v1.4.0-macos-arm64.dmg](https://github.com/Aetherophas1c/aether-nebula/releases/download/v1.4.0/Aether-Nebula-v1.4.0-macos-arm64.dmg) | 275 MB |
+| **macOS Apple Silicon (`arm64`)** | [Aether-Nebula-v1.4.0-macos-arm64.dmg](https://github.com/Aetherophas1c/aether-nebula/releases/download/v1.4.0/Aether-Nebula-v1.4.0-macos-arm64.dmg) | 275 MB |
 | **macOS Intel (`x86_64`)** | [Aether-Nebula-v1.4.0-macos-x86_64.dmg](https://github.com/Aetherophas1c/aether-nebula/releases/download/v1.4.0/Aether-Nebula-v1.4.0-macos-x86_64.dmg) | 291 MB |
 | **Linux x64（便携版）** | [Aether-Nebula-v1.4.0-linux-x64.tar.gz](https://github.com/Aetherophas1c/aether-nebula/releases/download/v1.4.0/Aether-Nebula-v1.4.0-linux-x64.tar.gz) | 386 MB |
 | **Linux ARM64（便携版）** | [Aether-Nebula-v1.4.0-linux-arm64.tar.gz](https://github.com/Aetherophas1c/aether-nebula/releases/download/v1.4.0/Aether-Nebula-v1.4.0-linux-arm64.tar.gz) | 471 MB |
@@ -24,82 +37,132 @@
 | **社区精选 Mod (`gpt_reset` v1.2.2 · 作者：owlcity)** | [nebula-mod-gpt_reset-v1.2.2.zip](https://github.com/Aetherophas1c/aether-nebula/releases/download/v1.4.0/nebula-mod-gpt_reset-v1.2.2.zip) | 880 KB |
 | **SHA-256 校验清单** | [SHA256SUMS.txt](https://github.com/Aetherophas1c/aether-nebula/releases/download/v1.4.0/SHA256SUMS.txt) | 1 KB |
 
-### 首次安装说明
+### 首次运行提示
 
-- **Windows**：直接运行 `Aether-Nebula-Setup-1.4.0-<arch>.exe`（自动检查 WebView2 运行时与防火墙防直连规则），或解压 `portable.zip` 运行 `Nebula.exe`（支持 `Nebula.exe --mcp` 作为 stdio MCP Server 启动）。
-- **macOS**：将 `Aether Nebula.app` 拖入「应用程序（Applications）」。因应用采用本地 Ad-hoc 签名，首次打开若系统提示无法验证开发者，在「终端 (Terminal)」执行一次以下命令（无需密码，1 秒完成）：
+- **Windows**：直接运行安装版或解压便携版运行 `Nebula.exe`（支持 `Nebula.exe --mcp` 启动 stdio MCP Server）。
+- **macOS**：将 `Aether Nebula.app` 拖入 `/Applications`，首次因本地 Ad-hoc 签名如遇拦截可在终端执行一次：
   ```bash
   xattr -cr "/Applications/Aether Nebula.app"
   ```
-- **Linux**：解压 `.tar.gz` 后运行 `./aether-nebula`（支持 `./aether-nebula --mcp` 启动 stdio MCP Server，可按需配置 `aether-nebula.desktop.in` 快捷方式）。
-- **校验完整性**：下载 `SHA256SUMS.txt` 后执行 `sha256sum -c SHA256SUMS.txt --ignore-missing`（Windows PowerShell 使用 `Get-FileHash <文件名> -Algorithm SHA256`）。
+- **Linux**：解压 `.tar.gz` 后运行 `./aether-nebula`（支持 `./aether-nebula --mcp`）。
+- **完整性校验**：`sha256sum -c SHA256SUMS.txt --ignore-missing`（Windows PowerShell：`Get-FileHash <文件名> -Algorithm SHA256`）。
 
 ---
 
-## v1.4.0 重大版本升级亮点
+## 社区 Mod 商城（`mods/` & `mod-store/`）
 
-- **WebDAV / S3 端到端加密云同步与整库快照备份**：零重型依赖原生支持 WebDAV（Nextcloud / 坚果云 / Alist / 群晖，含 Basic & Digest Auth）与 S3 兼容对象存储（纯标准库 AWS SigV4，兼容 Cloudflare R2 / AWS S3 / MinIO / 阿里云 OSS / 腾讯云 COS）；全部单环境 `.nebula` 与整库快照均强制使用 `NEBENC01`（PBKDF2 + CTR + HMAC-SHA256）客户端加密上传，支持三向差异对比、显式冲突策略（覆盖本地 / 覆盖云端 / 另存为新环境）、环境关闭后自动异步同步、定时整库快照轮转与恢复前自动本地安全备份。
-- **指纹环境多选与悬浮批量操作栏**：环境列表新增固定勾选列、全选当前页与 **Shift + 点击连续范围多选**，悬浮批量栏支持批量错峰打开、批量关闭、批量移动分组、批量分配代理节点（单节点 / 按节点分组顺序轮询 / 随机分配 / 解绑）、并发受控批量测速与时区校准、批量生成浏览痕迹、批量导出 `.nebula` 或批量云推送、批量删除（单条容错隔离并汇总明细），同步开放 REST `/api/v1/profiles/batch/*` 端点。
-- **内置 GitHub Mod 商城与热重载一键安装**：支持官方商城索引（ETag 缓存 + `registry/mods.json` 兜底 + 镜像/代理）及任意 GitHub 仓库/Release/`.zip` 直装；强制「下载预览权限与 SHA-256 → 用户显式确认 → 原子安装热重载」二段流程，具备 HTTPS-only / SSRF / Zip Slip / 符号链接 / Zip Bomb 多重防护；用户安装目录（`installed_mods/`）与运行期数据目录（`mods/`）严格分离，支持单 Mod 持久化启用/禁用与安全卸载（绝不误删业务库）。
-- **GitHub Releases 客户端自动更新**：严格 SemVer 2.0.0 版本比对（覆盖任意 patch/minor/major 更新）、精准匹配当前 OS × 架构安装包、强制 SHA-256 校验（失败自动删包拒绝执行）、可取消流式下载与实时进度/速率展示、应用更新前优雅关闭全部浏览器与网关进程，并支持镜像前缀、代理、预发布通道与忽略版本。
-- **内置 Web 远程管理控制台 & 双模式原生 MCP Server（AI Agent 接入）**：
-  - **Web 远程控制台（默认严格关闭、默认仅绑定 `127.0.0.1`）**：按需开启后可在浏览器远程登录完整离线 UI，具备加盐 PBKDF2-SHA256 密码、`HttpOnly; SameSite=Strict` 会话 Cookie、按源 IP 防爆破锁定（`429`）、IP/CIDR 白名单（`403`）、显式 `/api/v1/rpc` 方法白名单与零 CORS 泄露。
-  - **双模式原生 MCP Server**：支持 **`stdio`**（`Nebula --mcp` / `python -m PrivateBrowserManager.mcp_server --stdio`，自动连接运行中实例或 `--headless-vault` 独立运行）与 **`Streamable HTTP`**（`/mcp` 端点，含 `Mcp-Session-Id` 与 SSE），内置 **27 个 MCP Tools**（含 7 个仅限 `127.0.0.1` 受控环境的回环 CDP 浏览操控工具）与 **4 个 Resources**，客户端内附「MCP 配置中心」一键复制 Antigravity / Claude Desktop / Cursor JSON 配置。
+客户端内点击 **「Mod 扩展 → Mod 商城」** 即可一键预览权限、校验 SHA-256 并热重载安装：
 
-### v1.3.5 更新内容
+| Mod | ID | 版本 | 作者 | 简介 | 源码 |
+| :--- | :--- | :---: | :---: | :--- | :--- |
+| **AI 快速上号助手** | `ai_login` | `v1.1.0` | **余元** | ChatGPT / Grok / Claude / Gemini 加密盘账号库、代理验活与一键 Cookie 注入上号，支持外置状态列与内联工作台 | [`mods/ai_login/`](mods/ai_login/) |
+| **GPT助手** | `gpt_reset` | `v1.2.2` | **owlcity** | ChatGPT 会话状态检测、5 小时/每周额度与重置卡到期时间读取、一键用卡重置及按环境时区临时聊天定时保活 | [`mods/gpt_reset/`](mods/gpt_reset/) |
 
-- **Windows 10（含 LTSC / 精简版）深度兼容与标题版本号修复**：在客户端与安装器中自动检测缺失 Xbox Game Bar（`ms-gamingoverlay` 协议无处理器）的 Win10 环境并静默写入用户级 `HKCU` GameDVR 抑制项，彻底消除「需要使用新应用以打开此 ms-gamingoverlay 链接」弹窗（无需管理员权限，零指纹影响）；启动前主动检测 `.NET Framework 4.6.2+` 与 Edge WebView2 运行时（支持离线放置 `bin/WebView2Runtime`），阻断 Win10 缺失 WebView2 时静默降级 IE11 白屏；启用 Per-Monitor DPI V2 清晰度适配，并将桌面窗口标题版本号改为动态同步 `APP_VERSION`。
-- **屏幕、DPR、CSS 媒体查询与 `Sec-CH-DPR` 请求头三端完全一致**：新增 Chromium 158 底层补丁 `016-screen-and-display-parity.patch`，在 Blink 原生层统一覆写 `window.screen`（含按伪装平台扣除系统任务栏/菜单栏后的 `availWidth/availHeight/availTop`、`colorDepth=24`、`isExtended=false`）、`outerWidth/outerHeight/screenX/screenY` 安全边界钳制、`window.devicePixelRatio`、`@media (device-width / device-height / resolution / color / color-gamut / dynamic-range / pointer / hover)`、HTTP `Sec-CH-DPR` / `DPR` Client Hints 以及同源 `iframe` 一致性；应用层同步持久化 `screen_resolution` 与 `device_scale_factor`（新建与订阅批量创建环境均自动按平台赋默认值 `1920x1080 / 1x` 或 `1440x900 / 2x`），消除跨机复制后 `hwid` 硬件编号跳变、Retina 缩放漂移及触屏/HDR 显示器泄漏。
-- **跨后端 WebGL 扩展白名单与参数对齐**：更新 `011-webgl-webgpu-gpu-parity.patch`，采用纯过滤裁剪模式（零伪造扩展，保证每个公布扩展 `getExtension()` 均真实可用）将桌面 WebGL1（32 项）与 WebGL2（Windows/Linux 26 项、macOS 25 项）扩展集合跨 ANGLE/D3D11/Metal/Vulkan/SwiftShader 对齐，剔除移动端/SwiftShader 纹理扩展（`astc`/`etc`/`pvrtc`），并统一 `UNIFORM_BUFFER_OFFSET_ALIGNMENT=256`、`MIN_PROGRAM_TEXEL_OFFSET=-8`、默认帧缓冲位深/采样数与 `MAX_COLOR_ATTACHMENTS_EXT=8`。
-- **Linux 端 WebGPU 全链路打通与软件适配清理**：`004` 补丁豁免 `--enable-unsafe-webgpu` 警示横幅，`011` 补丁清理 `GPUAdapterInfo` 软件驱动特征并将 `isFallbackAdapter` 规范化为 `false`；Linux 启动层在软件兜底时自动配置 Vulkan SwiftShader ICD 环境变量（不覆盖物理 `/dev/dri/renderD*` 硬件 GPU），确保 Linux 端完整支持 WebGPU 与一致的 GPU 信息。
-- **音频采样率统一 `48 kHz` 与 `rAF` 60Hz 零掉帧**：新增 `017-audio-sample-rate-parity.patch` 将未指定采样率的 `new AudioContext()` 统一经原生 WebAudio 重采样管线输出 `48000 Hz`（不影响显式 `{sampleRate}` 与 `OfflineAudioContext`），彻底消除宿主机声卡 `192 kHz / 44.1 kHz` 差异；升级 `013-refresh-rate-throttle.patch` 引入宿主机帧间隔 EMA 自适应检测，修复 60Hz 显示器目标 60Hz 时误掉帧抖动问题；导出/复制环境时自动冻结 `color_scheme='auto'` 为宿主机当前深浅色。
-- **字体地域误报修复与 `speechSynthesis` 跨系统/多语言语音完全隔离**：修复 `008` 字体白名单中 `PMingLiU` / `MingLiU-ExtB` 导致的 Linux 端 `syslang` 中国台湾误报；重构 `012-speech-synthesis-voices.patch`，彻底阻断 `linux` 平台及非英语语种（`zh`/`ja`/`ko`/`de`/`fr`/`es`/`it`/`pt`/`ru`）回退读取宿主机 TTS 语音导致的跨 OS 泄漏。
-
-### v1.3.3 更新内容
-
-
-- **离线浏览痕迹与书签生成器全面重构**：彻底消除书签栏单条目文件夹爆炸（按强度限制文件夹数并严禁创建少于 2 条的文件夹，增量追加亦控制书签栏顶层规模）；全量站点池新增自然短标题（`short_title`）避免书签/快捷方式截断，同时历史记录保持真实完整标题；修正文件夹与书签时间戳因果关系、与历史访问联动、`replace` 自动清理 `Bookmarks.bak`。
-- **NTP 快捷方式解耦、书签栏开关与多地区画像扩展**：`Default/Top Sites` 与 Chromium 158 NTP 偏好键仅随「新标签页快捷方式」独立生成；新增「常驻显示书签栏」与新建环境分项痕迹勾选；新增新加坡 (`sg`)、香港英文 (`hk`)、加拿大 (`ca`)、澳大利亚 (`au`) 及通用国际池 (`intl`)，非美地区不再误塞美国本土电商站；搜索词年份动态适配。
-- **跨平台指纹一致性与 Linux WebGL / 配色主题修复**：Chromium 158 全系列补丁（`003/005/009/010/011/012`）全面清除平台差异 `std::hash` 并统一为确定性 FNV-1a 64-bit + SplitMix64；Linux 启动端新增智能 SwiftShader/ANGLE GPU 兜底，无 `/dev/dri/renderD*` 硬件节点时亦可稳定启用 WebGL1/WebGL2 并命中 GPU 伪装；新增按环境持久化的页面配色主题（`auto / light / dark`）并支持跨端迁移保留。
-
-### v1.3.2 更新内容
-
-- **Windows / macOS / Linux 三端文件选择框彻底修复（默认 `.nebula` 扩展名）**：消除 PyWebView `parse_file_type` 拒绝含连字符扩展名导致的点击无反应问题；macOS 改用 `file_types=()` 防止自定义后缀灰显；显式传入初始目录并透传真实错误，同时新增导入弹窗文件拖拽兜底（完全向后兼容 `.nebula-profile` / `.zip`）。
-- **macOS 加密重载横幅与登录态丢失彻底修复（同步覆盖 Linux）**：在正常 GUI 启动与离线 CDP Cookie 迁移中统一启用 macOS `--use-mock-keychain`（已核验 Chromium 158 `FakeKeychainV2` 确定性持久化密钥）与 Linux `--password-store=basic`，并在导入前自动清理跨平台 `Local State.os_crypt` 与旧 Cookie 库。
-- **CDP Cookie 迁移与冷启动恢复加固**：完整修正 `__Host-*`、`__Secure-*`、Host-Only 与 `.domain` 作用域规范化、三级降级注入、写入后实存核验、慢速主机 `NetworkService` 冷启动重启自动恢复与 15s WAL 刷盘等待；Cookie 未完全还原时前端改弹琥珀色告警卡片。
-- **三端剪贴板与配置胶囊防截断增强**：Windows 增至 `25×20ms` 重试 + `GlobalSize` 有界读取；macOS 强制 UTF-8 环境与 8s 超时；Linux 按 Wayland/X11 自动排序并用 `DEVNULL` 管道防卡死；自动清理 BOM/零宽字符/Markdown 代码块并识别微信/QQ截断胶囊，新增过期/核心 Cookie 过滤开关。
-
-### v1.3.1 更新内容
-
-- **Windows 中文 / 非 ASCII 用户名启动闪退修复**：安装程序写出纯 ASCII `\uXXXX` + 无 BOM UTF-8 配置；客户端读取端自动兼容并无感自愈旧版 GBK / BOM 编码的 `config.local.json`。
-- **快捷操作列紧凑排版优化**：行内默认恢复 `打开 / 关闭` + `测速` + `编辑` + `更多 ▾` 单排紧凑布局，所有 Mod 行动作默认收纳至 `更多 ▾` 并动态去重；工具栏「列显示」下拉面板新增持久化「行内快捷按钮」外置开关。
-
-### v1.3.0 基础核心特性
-
-- **Claude Warm Alabaster + Apple macOS Sequoia 双主题桌面 UI**：浅色暖羊皮纸与深色暖黑曜石双主题、双强调色切换；彻底移除 `backdrop-filter` 根治 Windows WebView2 合成层丢帧空白与表头叠字。
-- **自定义环境列表列 + 固定左侧标识列 + 紧凑操作列**：支持自由勾选显隐各列并持久化、1 次点击行内快捷编辑名称/备注（不重启代理）、紧凑快捷操作与不溢出 `更多 ▾` 浮层。
-- **Mod 能力全面外置**：插件可将自定义状态列、环境行快捷按钮、工具栏批量按钮与可折叠内联工作台直接投射到主界面（内置 `ai_login` 已升级至 `v1.1.0`）。
-- **代理节点分组与分组选择器**：支持节点分组增删改查、筛选、批量分配，环境/链式代理/导入弹窗按分组 `<optgroup>` 选择。
-- **跨系统单环境导出/导入 & 剪贴板迁移**：支持 `.nebula-profile` 加密包与紧凑剪贴板胶囊，自动剥离 `os_crypt` 并支持跨系统 CDP Cookie 迁移。
-- **离线 Chromium `158.0.8127.36` 真实浏览足迹生成**：自动生成符合 Chromium 158 Schema 的历史记录、高频站点、书签与偏好设置。
+> 欢迎社区开发者基于 [`PrivateBrowserManager/mods/_template/`](PrivateBrowserManager/mods/_template/) 开发新插件并向 [`mod-store/submissions/`](mod-store/submissions/README.md) 提交 PR 上架。
 
 ---
 
-## Mod 商城与开发者文档
+## 仓库目录结构
 
-| 资源 | 路径 | 说明 |
-| :--- | :--- | :--- |
-| **Mod 商城预留区** | [`mod-store/`](mod-store/README.md) | 商城主索引 `catalog.json`、分类定义 `categories.json`、JSON Schema、社区投稿 `submissions/`、图标资源 `assets/` |
-| **轻量 Mod 索引** | [`registry/mods.json`](registry/mods.json) | 精简版机器可读 Mod 清单与 SHA-256 校验和 |
-| **Mod 开发模板** | [`mods/_template/`](mods/_template/README.md) | 官方空白 Mod 脚手架（演示外置列、快捷按钮、工具栏与加密盘隔离存储） |
-| **Mod 打包校验工具** | [`scripts/package_mods.py`](scripts/package_mods.py) | 一键校验清单、检查离线规范并打包可复现 ZIP + `SHA256SUMS.txt` |
-| **Mod 开发手册** | [`docs/MOD_DEVELOPMENT_GUIDE.md`](docs/MOD_DEVELOPMENT_GUIDE.md) | Schema v1 规范、权限白名单、`ModContext` 与前端 `bridge` 接口文档 |
-| **Local HTTP API 手册** | [`docs/LOCAL_API_GUIDE.md`](docs/LOCAL_API_GUIDE.md) | 可选本地自动化 REST API 及 curl / Playwright / Puppeteer / Selenium 接入示例 |
-| **安全与合规说明** | [`SECURITY.md`](SECURITY.md) · [`THIRD_PARTY_LICENSES.md`](THIRD_PARTY_LICENSES.md) | 安全漏洞披露渠道与第三方运行时组件许可证声明 |
+```text
+.
+├── PrivateBrowserManager/          # 桌面端管理程序（Python / PyWebView / Alpine.js 100% 离线 UI）
+│   ├── api.py                      # 核心工作区、加密卷 DB、代理、批量操作与浏览器编排 API
+│   ├── browser_launcher.py         # 跨平台 Chromium 启动器与全量指纹参数构建
+│   ├── cloud_sync.py               # 零重依赖 WebDAV / S3 (SigV4) 端到端加密云同步与快照
+│   ├── profile_transfer.py         # 跨系统 .nebula 文件包与剪贴板胶囊迁移（NEBENC01）
+│   ├── footprint_generator.py      # 离线 Chromium 158 真实浏览历史/书签/快捷方式生成器
+│   ├── local_api_server.py         # 可选本地 REST API、远程 Web 控制台与 Streamable HTTP MCP
+│   ├── mcp_server.py               # 双模式（stdio + Streamable HTTP）原生 MCP Server（27 Tools / 4 Resources）
+│   ├── mod_manager.py              # 可插拔 Mod 宿主、隔离命名空间、热重载与启停管理
+│   ├── mod_store.py                # GitHub Mod 商城目录拉取、安全沙箱检查与二段原子安装
+│   ├── updater.py                  # GitHub Releases SemVer 2.0.0 自动更新与强制 SHA-256 校验
+│   ├── main.py                     # 零 HTTP 端口 PyWebView 入口、单实例锁与 --mcp CLI
+│   ├── mods/_template/             # 官方 Mod 开发脚手架（默认零内置 Mod）
+│   ├── ui/ & assets/               # 100% 离线前端页面与样式（零外部 URL）
+│   └── tests/                      # 自动化单元测试、集成测试与安全红线审计（414+ pytest 用例）
+├── chromium-patches/v158/          # Chromium 158.0.8127.36 全量 17 补丁栈（001–017，LF-only，zero-fuzz）
+├── mods/                           # 社区精选 Mod 源码（ai_login / gpt_reset）
+├── mod-store/                      # Mod 商城主索引（catalog.json）、分类、JSON Schema 与社区投稿区
+├── registry/                       # 轻量兼容 Mod 索引（registry/mods.json）
+├── scripts/                        # 跨平台打包脚本（Linux / macOS / Windows）、核心下载与 Mod 打包校验工具
+├── installer/                      # Windows Inno Setup 6 安装脚本（Nebula.iss）与应用图标
+├── docs/                           # Mod 开发手册与 Local HTTP API / MCP 手册
+└── .github/workflows/              # 自动化 CI（安全卫生审计、Mod 打包校验、pytest）与构建工作流
+```
 
 ---
 
-## 反馈与社区
+## 从源码运行与构建
 
-- **提交 Bug / 功能建议 / Mod 上架申请**：请使用 [GitHub Issues](https://github.com/Aetherophas1c/aether-nebula/issues) 模板或向 `mod-store/submissions/` 提交 PR。
-- **使用交流**：欢迎在 [GitHub Discussions](https://github.com/Aetherophas1c/aether-nebula/discussions) 讨论。
+### 1. 本地开发运行与测试（Python 3.10+，推荐 3.12）
+
+```bash
+git clone https://github.com/Aetherophas1c/aether-nebula.git
+cd aether-nebula
+
+python3 -m venv .venv
+source .venv/bin/activate          # Windows: .venv\Scripts\activate
+pip install -r PrivateBrowserManager/requirements.txt pytest
+
+# 运行完整测试与安全审计套件（414+ 离线用例）
+pytest PrivateBrowserManager/tests -v
+
+# 启动桌面管理控制台（零 HTTP 管理端口）
+python -m PrivateBrowserManager.main
+
+# 或以 stdio MCP Server 模式启动
+python -m PrivateBrowserManager.main --mcp
+```
+
+### 2. 下载代理核心与打包桌面客户端
+
+```bash
+# Linux (x64 / arm64)
+./scripts/download_linux_cores.sh
+./scripts/build_linux_app.sh --bundle-binaries
+
+# macOS (arm64 / x86_64)
+./scripts/download_macos_cores.sh
+./scripts/build_macos_app.sh --bundle-binaries --dmg
+```
+
+```powershell
+# Windows (x64 / arm64)
+.\scripts\download_windows_cores.ps1 -Arch x64
+.\scripts\build_exe.ps1 -Arch x64
+.\scripts\build_installer.ps1 -Arch x64
+```
+
+### 3. 校验并打包社区 Mod
+
+```bash
+python3 scripts/package_mods.py \
+  --mods-dir mods \
+  --validate-registry registry/mods.json \
+  --validate-store mod-store/catalog.json \
+  --validate-submissions mod-store/submissions \
+  --validate-template \
+  --output-dir mod-store/packages
+```
+
+### 4. 应用 Fingerprint-Chromium `158.0.8127.36` 补丁栈
+
+基于 `ungoogled-software/ungoogled-chromium`（`cee9927bc2` / `158.0.8127.36`）源码树，按 [`chromium-patches/v158/README.md`](chromium-patches/v158/README.md) 依次无模糊（`patch -p1 --fuzz=0 --forward`）应用 `001`–`017` 共 17 个补丁。
+
+---
+
+## 文档与社区
+
+| 文档 | 说明 |
+| :--- | :--- |
+| **[`chromium-patches/v158/README.md`](chromium-patches/v158/README.md)** | Chromium `158.0.8127.36` 17 补丁栈技术架构与应用说明 |
+| **[`docs/MOD_DEVELOPMENT_GUIDE.md`](docs/MOD_DEVELOPMENT_GUIDE.md)** | Mod Schema v1、`ModContext` 权限沙箱与外置 UI 槽位开发手册 |
+| **[`docs/LOCAL_API_GUIDE.md`](docs/LOCAL_API_GUIDE.md)** | Local HTTP API、远程控制台及 MCP 接入指南 |
+| **[`mod-store/README.md`](mod-store/README.md)** | Mod 商城索引协议与社区投稿指南 |
+| **[`CONTRIBUTING.md`](CONTRIBUTING.md)** | 贡献规范、代码安全红线与 PR 检查清单 |
+| **[`SECURITY.md`](SECURITY.md)** | 安全架构说明与私密漏洞披露渠道 |
+| **[`THIRD_PARTY_LICENSES.md`](THIRD_PARTY_LICENSES.md)** | 第三方组件、开源字体与社区 Mod 许可证声明 |
+
+- **Issue / Bug 反馈 / Mod 投稿**：请使用 [GitHub Issues](https://github.com/Aetherophas1c/aether-nebula/issues) 或向 `mod-store/submissions/` 提交 PR。
+- **许可证**：[MIT License](LICENSE)

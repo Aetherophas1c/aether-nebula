@@ -1,0 +1,144 @@
+name: CI
+
+on:
+  push:
+    branches:
+      - main
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  verify:
+    name: Tests, Security Hygiene & Mod Packaging
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install Python test dependencies
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install httpx[socks] pyyaml pytest
+
+      - name: Repository Hygiene, Secret & Patch Audit
+        run: |
+          python3 - <<'PYEOF'
+          from pathlib import Path
+          import re
+          import subprocess
+          import sys
+
+          repo = Path(".").resolve()
+          tracked = subprocess.check_output(["git", "ls-files"], text=True).splitlines()
+
+          # 1. Reject forbidden tracked binaries, vaults, and local runtime configs
+          forbidden_exact = {
+              "PrivateBrowserManager/config.local.json",
+              "xray_config.json",
+              "mihomo_config.yaml",
+          }
+          forbidden_suffixes = (
+              ".db", ".db-wal", ".db-shm", ".sqlite", ".sqlite3",
+              ".nebula-profile", ".exe", ".dll", ".dylib", ".so", ".dmg",
+              ".pyc", ".pyo", ".key", ".pem",
+          )
+          violations: list[str] = []
+          for rel in tracked:
+              low = rel.lower()
+              if rel in forbidden_exact:
+                  violations.append(f"Forbidden local config tracked: {rel}")
+              if low.endswith(forbidden_suffixes):
+                  violations.append(f"Forbidden binary/database/secret artifact tracked: {rel}")
+              if rel.startswith("PrivateBrowserManager/bin/") and rel != "PrivateBrowserManager/bin/.gitkeep":
+                  violations.append(f"Unexpected file tracked under PrivateBrowserManager/bin/: {rel}")
+              if rel.startswith("dist/"):
+                  violations.append(f"Build output tracked under dist/: {rel}")
+
+          # 2. Scan tracked non-test, non-doc files for accidental real secrets
+          secret_patterns = [
+              ("Private key block", re.compile(r"-----BEGIN [A-Z ]*PRIVATE KEY-----")),
+              ("Live Claude sessionKey", re.compile(r"sk-ant-sid01-[A-Za-z0-9_-]{24,}")),
+              ("Live OpenAI key", re.compile(r"sk-(?:proj-)?[A-Za-z0-9_-]{32,}")),
+          ]
+          for rel in tracked:
+              if rel.startswith(("PrivateBrowserManager/tests/", "docs/", ".github/")):
+                  continue
+              path = repo / rel
+              if not path.is_file() or path.suffix.lower() in {".png", ".ico", ".jpg", ".woff2", ".ttf"}:
+                  continue
+              try:
+                  text = path.read_text(encoding="utf-8")
+              except UnicodeDecodeError:
+                  continue
+              for label, pat in secret_patterns:
+                  if pat.search(text):
+                      violations.append(f"Potential secret ({label}) found in {rel}")
+
+          # 3. Verify chromium-patches/v158/*.patch are strictly LF-only
+          for patch_file in sorted((repo / "chromium-patches" / "v158").glob("*.patch")):
+              if b"\r\n" in patch_file.read_bytes():
+                  violations.append(f"CRLF detected in {patch_file.relative_to(repo)}")
+
+          # 4. Verify zero external URLs in all Mod HTML/CSS assets (community mods & _template)
+          url_re = re.compile(r"https?://", re.IGNORECASE)
+          for mods_root in (repo / "PrivateBrowserManager" / "mods", repo / "mods"):
+              if not mods_root.is_dir():
+                  continue
+              for asset in sorted(mods_root.glob("*/*.html")) + sorted(mods_root.glob("*/*.css")):
+                  if url_re.search(asset.read_text(encoding="utf-8")):
+                      violations.append(f"External URL found in Mod asset: {asset.relative_to(repo)}")
+
+          if violations:
+              for v in violations:
+                  print(f"[FAIL] {v}", file=sys.stderr)
+              sys.exit(1)
+
+          print(f"[OK] Audited {len(tracked)} tracked files: zero secrets, zero forbidden binaries, LF-only patches, offline Mods.")
+          PYEOF
+
+      - name: Validate Mod Registry, Store Catalog, Starter Template & Package Mods
+        run: |
+          python3 scripts/package_mods.py \
+            --mods-dir mods \
+            --validate-registry registry/mods.json \
+            --validate-store mod-store/catalog.json \
+            --validate-submissions mod-store/submissions \
+            --validate-template \
+            --output-dir /tmp/ci_mods_dist
+          (cd /tmp/ci_mods_dist && sha256sum -c SHA256SUMS.txt)
+          python3 - <<'PYEOF'
+          from pathlib import Path
+          import zipfile
+
+          dist = Path("/tmp/ci_mods_dist")
+          zips = sorted(dist.glob("nebula-mod-*.zip"))
+          assert zips, "Expected at least one packaged Mod ZIP"
+          assert not any("_template" in z.name for z in zips), "_template must not be packaged"
+
+          forbidden_parts = {"__pycache__", ".git", ".pytest_cache"}
+          forbidden_exts = (".pyc", ".pyo", ".db", ".db-wal", ".db-shm", ".sqlite", ".sqlite3", ".log")
+          for zpath in zips:
+              with zipfile.ZipFile(zpath, "r") as zf:
+                  names = zf.namelist()
+                  assert any(n.endswith("/mod.json") for n in names), f"Missing mod.json in {zpath.name}"
+                  for name in names:
+                      parts = set(Path(name).parts)
+                      assert not (parts & forbidden_parts), f"Forbidden dir in {zpath.name}: {name}"
+                      assert not name.lower().endswith(forbidden_exts), f"Forbidden file in {zpath.name}: {name}"
+          print(f"[OK] Verified {len(zips)} packaged Mod archive(s): {[z.name for z in zips]}")
+          PYEOF
+
+      - name: Run Full Pytest Suite
+        run: pytest PrivateBrowserManager/tests -v

@@ -1,0 +1,22 @@
+# Consolidated Anti-Detect Fingerprint Patch Stack for Chromium 158.0.8127.36
+# Applied sequentially (`patch -p1 --fuzz=0 --forward`) AFTER official
+# ungoogled-software/ungoogled-chromium (commit cee9927bc2) patches.
+# NOTE: upstream 007-shadow-root.patch (fakeShadowRoot) is intentionally excluded.
+
+001-fingerprint-switches.patch
+002-disable-runtime-enable.patch
+003-ua-client-hints-and-platform.patch
+004-headless-and-badflags.patch
+005-hardware-concurrency-and-device-memory.patch
+006-timezone-and-locale-isolation.patch
+007-audio-buffer-deterministic-noise.patch
+008-font-whitelist-and-platform-isolation.patch
+009-canvas-and-measuretext-noise.patch
+010-client-rects-deterministic-offset.patch
+011-webgl-webgpu-gpu-parity.patch
+012-speech-synthesis-voices.patch
+013-refresh-rate-throttle.patch
+014-restore-chrome-default-prefs.patch
+015-build-compat-win-mac-cr158.patch
+016-screen-and-display-parity.patch
+017-audio-sample-rate-parity.patch

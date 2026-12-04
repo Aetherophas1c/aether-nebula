@@ -1,0 +1,9 @@
+{
+  "vault_root": "/mnt/NebulaVault",
+  "chrome_exe": "bin/chromium/chrome",
+  "xray_exe": "bin/xray",
+  "mihomo_exe": "bin/mihomo",
+  "port_start": 20001,
+  "port_end": 29999,
+  "ip_check_url": "https://speed.cloudflare.com/meta"
+}

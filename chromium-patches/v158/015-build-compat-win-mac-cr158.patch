@@ -1,0 +1,196 @@
+diff --git a/build/config/compiler/BUILD.gn b/build/config/compiler/BUILD.gn
+--- a/build/config/compiler/BUILD.gn
++++ b/build/config/compiler/BUILD.gn
+@@ -2415,7 +2415,10 @@
+       "-S",
+     ]
+   } else if (is_win && use_lld) {
+-    arflags = [ "/llvmlibthin" ]
++    arflags = [
++      "/llvmlibthin",
++      "/llvmlibempty",
++    ]
+   }
+ }
+ 
+diff --git a/build/config/win/BUILD.gn b/build/config/win/BUILD.gn
+--- a/build/config/win/BUILD.gn
++++ b/build/config/win/BUILD.gn
+@@ -305,7 +305,7 @@
+ # manually override this config for their compiles.
+ config("winver") {
+   defines = [
+-    "NTDDI_VERSION=NTDDI_WIN11_BR",
++    "NTDDI_VERSION=NTDDI_WIN11_GE",
+ 
+     # We can't say `=_WIN32_WINNT_WIN10` here because some files do
+     # `#if WINVER < 0x0600` without including windows.h before,
+diff --git a/base/win/windows_version.cc b/base/win/windows_version.cc
+--- a/base/win/windows_version.cc
++++ b/base/win/windows_version.cc
+@@ -27,8 +27,8 @@
+ #error VS 2017 Update 3.2 or higher is required
+ #endif
+ 
+-#if !defined(NTDDI_WIN11_BR)
+-#error Windows 10.0.28000.0 SDK or higher required.
++#if !defined(NTDDI_WIN11_GE)
++#error Windows 10.0.26100.0 SDK or higher required.
+ #endif
+ 
+ namespace base {
+diff --git a/build/vs_toolchain.py b/build/vs_toolchain.py
+--- a/build/vs_toolchain.py
++++ b/build/vs_toolchain.py
+@@ -60,7 +60,7 @@
+ #   Make sure any version numbers in the documentation match the code.
+ #
+ TOOLCHAIN_HASH = '3bfcb536c8'
+-SDK_VERSION = '10.0.28000.0'
++SDK_VERSION = '10.0.26100.0'
+ 
+ # Visual Studio versions are listed in descending order of priority.
+ # The first version is assumed by this script to be the one that is packaged,
+diff --git a/build/toolchain/win/setup_toolchain.py b/build/toolchain/win/setup_toolchain.py
+--- a/build/toolchain/win/setup_toolchain.py
++++ b/build/toolchain/win/setup_toolchain.py
+@@ -21,7 +21,7 @@
+ import gn_helpers
+ 
+ SCRIPT_DIR = os.path.dirname(__file__)
+-SDK_VERSION = '10.0.28000.0'
++SDK_VERSION = '10.0.26100.0'
+ MSVC_DIR = re.compile('^.*/VC/Tools/MSVC/[^/]+/include$')
+ WINDOWS_KITS_DIR = re.compile(r'^(.*/Windows Kits/\d+/Include/[^/]+)/.*')
+ 
+diff --git a/rlz/BUILD.gn b/rlz/BUILD.gn
+--- a/rlz/BUILD.gn
++++ b/rlz/BUILD.gn
+@@ -201,7 +201,7 @@
+   }
+ }
+ 
+-if (!is_ios && !is_android) {
++if (!is_ios && !is_android && enable_rlz_support) {
+   executable("rlz_id") {
+     sources = [ "examples/rlz_id.cc" ]
+     deps = [
+diff --git a/third_party/unrar/src/os.hpp b/third_party/unrar/src/os.hpp
+--- a/third_party/unrar/src/os.hpp
++++ b/third_party/unrar/src/os.hpp
+@@ -54,12 +54,12 @@
+ #include <windows.h>
+ #include <prsht.h>
+ #include <shlwapi.h>
+-#pragma comment(lib, "Shlwapi.lib")
+-#include <PowrProf.h>
+-#pragma comment(lib, "PowrProf.lib")
++#pragma comment(lib, "shlwapi.lib")
++#include <powrprof.h>
++#pragma comment(lib, "powrprof.lib")
+ #include <psapi.h>
+ #if !defined(CHROMIUM_UNRAR)
+-#pragma comment(lib, "Psapi.lib") // For GetProcessMemoryInfo().
++#pragma comment(lib, "psapi.lib") // For GetProcessMemoryInfo().
+ #endif  // !defined(CHROMIUM_UNRAR)
+ #include <shellapi.h>
+ #include <shlobj.h>
+@@ -67,13 +67,13 @@
+ #include <wincrypt.h>
+ #include <wchar.h>
+ #include <wctype.h>
+-#include <Sddl.h>
++#include <sddl.h>
+ #include <ntsecapi.h>
+ 
+ 
+ // For WMI requests.
+ #include <comdef.h>
+-#include <WbemIdl.h>
++#include <wbemidl.h>
+ #pragma comment(lib, "wbemuuid.lib")
+ 
+ 
+diff --git a/components/safe_browsing/core/browser/ping_manager.cc b/components/safe_browsing/core/browser/ping_manager.cc
+--- a/components/safe_browsing/core/browser/ping_manager.cc
++++ b/components/safe_browsing/core/browser/ping_manager.cc
+@@ -608,8 +608,6 @@
+   SanitizeThreatDetailsReport(report);
+   if (!get_user_population_callback_.is_null()) {
+     *report->mutable_population() = get_user_population_callback_.Run();
+-    // TODO(crbug.com/372395685): Remove this post feature launch.
+-    GetExperimentStatus({&kLocalListsUseSBv5}, report->mutable_population());
+   }
+   if (!get_page_load_token_callback_.is_null()) {
+     ChromeUserPopulation::PageLoadToken token =
+diff --git a/v8/tools/metagen/compile_flags.py b/v8/tools/metagen/compile_flags.py
+--- a/v8/tools/metagen/compile_flags.py
++++ b/v8/tools/metagen/compile_flags.py
+@@ -180,10 +180,11 @@
+     shutil.copyfile(
+         os.path.join(build_dir, "args.gn"), os.path.join(tmp_dir, "args.gn"))
+     if sys.platform == "darwin":
+-      sdk_links = os.path.join(build_dir, "xcode_links")
+-      if os.path.isdir(sdk_links):
+-        shutil.copytree(
+-            sdk_links, os.path.join(tmp_dir, "xcode_links"), symlinks=True)
++      for link_dir in ("xcode_links", "sdk"):
++        sdk_links = os.path.join(build_dir, link_dir)
++        if os.path.isdir(sdk_links):
++          shutil.copytree(
++              sdk_links, os.path.join(tmp_dir, link_dir), symlinks=True)
+       # Explicit SDK paths supplied by embedder build tools must stay below
+       # the query's output directory for Chromium's sdk_inputs action.
+       old_sdk_root = "//" + os.path.relpath(build_dir, source_root) + "/"
+diff --git a/chrome/browser/signin/signin_util_win.cc b/chrome/browser/signin/signin_util_win.cc
+--- a/chrome/browser/signin/signin_util_win.cc
++++ b/chrome/browser/signin/signin_util_win.cc
+@@ -286,12 +286,6 @@
+ }
+ 
+ void SigninWithCredentialProviderIfPossible(Profile* profile) {
+-  // This flow is used for first time signin through credential provider. Any
+-  // subsequent signin for the credential provider user needs to go through
+-  // reauth flow.
+-  if (profile->GetPrefs()->GetBoolean(prefs::kSignedInWithCredentialProvider))
+-    return;
+-
+   std::wstring cred_provider_gaia_id;
+   std::wstring cred_provider_email;
+ 
+diff --git a/chrome/browser/policy/configuration_policy_handler_list_factory.cc b/chrome/browser/policy/configuration_policy_handler_list_factory.cc
+--- a/chrome/browser/policy/configuration_policy_handler_list_factory.cc
++++ b/chrome/browser/policy/configuration_policy_handler_list_factory.cc
+@@ -1895,9 +1895,6 @@
+   { key::kRendererAppContainerEnabled,
+     prefs::kRendererAppContainerEnabled,
+     base::Value::Type::BOOLEAN },
+-  { key::kBoundSessionCredentialsEnabled,
+-    prefs::kBoundSessionCredentialsEnabled,
+-    base::Value::Type::BOOLEAN },
+   { key::kBrowserLegacyExtensionPointsBlocked,
+     prefs::kBlockBrowserLegacyExtensionPoints,
+     base::Value::Type::BOOLEAN },
+diff --git a/chrome/browser/chrome_content_browser_client.cc b/chrome/browser/chrome_content_browser_client.cc
+--- a/chrome/browser/chrome_content_browser_client.cc
++++ b/chrome/browser/chrome_content_browser_client.cc
+@@ -8733,18 +8733,7 @@
+     return true;
+   }
+   if (sandbox_type == sandbox::mojom::Sandbox::kScreenAI) {
+-    // ScreenAI service needs read access to ScreenAI component binary path to
+-    // load it.
+-    base::FilePath screen_ai_binary_path =
+-        screen_ai::ScreenAIInstallState::GetInstance()
+-            ->get_component_binary_path();
+-    if (screen_ai_binary_path.empty()) {
+-      VLOG(1) << "Screen AI component not found.";
+-      return false;
+-    }
+-    return serializer->SetParameter(
+-        sandbox::policy::kParamScreenAiComponentPath,
+-        screen_ai_binary_path.value());
++    return false;
+   }
+   if (sandbox_type == sandbox::mojom::Sandbox::kOnDeviceTranslation) {
+     auto translatekit_binary_path =

@@ -56,3 +56,14 @@ Release distributions ship open-source metric-compatible font families under `bi
 | **OpenSymbol** | GNU Lesser General Public License (LGPL-3.0) | Mathematical & symbol glyph coverage |
 
 > **Proprietary OS fonts are NEVER distributed**: The optional helper `scripts/sync_os_fonts.py` is strictly for local, private use on machines where the user already holds a valid Windows or macOS license. Do not commit proprietary font files to this repository or upload them to public releases.
+
+---
+
+## 5. Community Mods & Datasets (`mods/`)
+
+Community Mods hosted in `mods/` and distributed via the Mod Store are maintained independently under their respective licenses:
+
+| Mod | Author | License | Notes |
+| :--- | :--- | :--- | :--- |
+| **`ai_login` (AI 快速上号助手)** | 余元 | MIT | Four-platform AI account credential vault & CDP cookie injector (`mods/ai_login/`) |
+| **`gpt_reset` (GPT助手)** | owlcity | MIT (code) + MIT / Apache-2.0 / CC BY-NC-SA 4.0 (question bank datasets) | ChatGPT session/usage/reset-card & temporary-chat keep-alive plugin (`mods/gpt_reset/`). `question_bank.json` includes C-Eval & LogiQA (**CC BY-NC-SA 4.0, non-commercial use only**); see [`mods/gpt_reset/NOTICE.md`](mods/gpt_reset/NOTICE.md) for full dataset attribution. |

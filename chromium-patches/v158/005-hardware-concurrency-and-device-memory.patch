@@ -1,0 +1,104 @@
+diff --git a/third_party/blink/renderer/core/frame/navigator_concurrent_hardware.cc b/third_party/blink/renderer/core/frame/navigator_concurrent_hardware.cc
+--- a/third_party/blink/renderer/core/frame/navigator_concurrent_hardware.cc
++++ b/third_party/blink/renderer/core/frame/navigator_concurrent_hardware.cc
+@@ -4,11 +4,65 @@
+ 
+ #include "third_party/blink/renderer/core/frame/navigator_concurrent_hardware.h"
+ 
++#include <cstdint>
++#include <string>
++#include <string_view>
++
++#include "base/command_line.h"
++#include "base/strings/string_number_conversions.h"
++#include "base/strings/string_util.h"
+ #include "base/system/sys_info.h"
++#include "components/ungoogled/ungoogled_switches.h"
+ 
+ namespace blink {
+ 
++namespace {
++
++uint32_t ParseSafeFingerprintSeed(std::string_view raw) {
++  std::string_view sv = base::TrimWhitespaceASCII(raw, base::TRIM_ALL);
++  if (sv.empty()) {
++    return 0;
++  }
++  uint64_t val = 0;
++  if (base::StringToUint64(sv, &val) || base::HexStringToUInt64(sv, &val)) {
++    return static_cast<uint32_t>(val);
++  }
++  uint64_t h = 14695981039346656037ULL;
++  for (unsigned char c : sv) {
++    h ^= static_cast<uint64_t>(c);
++    h *= 1099511628211ULL;
++  }
++  h = (h ^ (h >> 30)) * 0xBF58476D1CE4E5B9ULL;
++  h = (h ^ (h >> 27)) * 0x94D049BB133111EBULL;
++  return static_cast<uint32_t>(h ^ (h >> 31));
++}
++
++}  // namespace
++
+ unsigned NavigatorConcurrentHardware::hardwareConcurrency() const {
++  const base::CommandLine* command_line =
++      base::CommandLine::ForCurrentProcess();
++
++  if (command_line->HasSwitch(switches::kFingerprintHardwareConcurrency)) {
++    std::string value = command_line->GetSwitchValueASCII(
++        switches::kFingerprintHardwareConcurrency);
++    unsigned custom_concurrency = 0;
++    if (base::StringToUint(base::TrimWhitespaceASCII(value, base::TRIM_ALL),
++                           &custom_concurrency) &&
++        custom_concurrency >= 1 && custom_concurrency <= 256) {
++      return custom_concurrency;
++    }
++  }
++
++  if (command_line->HasSwitch(switches::kFingerprint)) {
++    std::string fingerprint_str =
++        command_line->GetSwitchValueASCII(switches::kFingerprint);
++    if (!fingerprint_str.empty()) {
++      uint32_t fingerprint = ParseSafeFingerprintSeed(fingerprint_str);
++      return static_cast<unsigned>(((fingerprint % 13) + 4) * 2);
++    }
++  }
++
+   return static_cast<unsigned>(base::SysInfo::NumberOfProcessors());
+ }
+ 
+diff --git a/third_party/blink/renderer/core/frame/navigator_device_memory.cc b/third_party/blink/renderer/core/frame/navigator_device_memory.cc
+--- a/third_party/blink/renderer/core/frame/navigator_device_memory.cc
++++ b/third_party/blink/renderer/core/frame/navigator_device_memory.cc
+@@ -4,6 +4,10 @@
+ 
+ #include "third_party/blink/renderer/core/frame/navigator_device_memory.h"
+ 
++#include <string>
++
++#include "base/command_line.h"
++#include "components/ungoogled/ungoogled_switches.h"
+ #include "third_party/blink/public/common/device_memory/approximated_device_memory.h"
+ #include "third_party/blink/public/mojom/use_counter/metrics/web_feature.mojom-shared.h"
+ #include "third_party/blink/renderer/core/dom/document.h"
+@@ -12,6 +16,20 @@
+ namespace blink {
+ 
+ float NavigatorDeviceMemory::deviceMemory() const {
++  const base::CommandLine* command_line =
++      base::CommandLine::ForCurrentProcess();
++
++  // W3C Device Memory spec and real Chrome hard-cap navigator.deviceMemory
++  // at 8 GB (ApproximatedDeviceMemory::kMaxMemoryGB = 8). Returning 16/32 is
++  // an immediate spoofing lie on anti-fraud detectors.
++  if (command_line->HasSwitch(switches::kFingerprint)) {
++    std::string fingerprint_str =
++        command_line->GetSwitchValueASCII(switches::kFingerprint);
++    if (!fingerprint_str.empty()) {
++      return 8.0f;
++    }
++  }
++
+   return ApproximatedDeviceMemory::GetApproximatedDeviceMemory();
+ }
+ 

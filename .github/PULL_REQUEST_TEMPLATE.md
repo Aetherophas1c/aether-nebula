@@ -7,13 +7,13 @@ Closes #
 - [ ] Bug fix
 - [ ] New feature / enhancement
 - [ ] Chromium patch stack (`chromium-patches/v158/`)
-- [ ] Mod / Mod SDK / Registry (`PrivateBrowserManager/mods/` or `registry/mods.json`)
+- [ ] Mod / Mod SDK / Mod Store (`mods/`, `mod-store/`, or `registry/mods.json`)
 - [ ] Documentation / Governance / CI
 
 ## Verification Performed
 List the commands you ran locally and their results:
 - [ ] `pytest PrivateBrowserManager/tests -v`
-- [ ] `python3 scripts/package_mods.py --validate-registry registry/mods.json --validate-template --output-dir /tmp/mods_dist`
+- [ ] `python3 scripts/package_mods.py --mods-dir mods --validate-registry registry/mods.json --validate-store mod-store/catalog.json --validate-submissions mod-store/submissions --validate-template --output-dir /tmp/mods_dist`
 - [ ] Manual smoke test on target OS (specify OS/arch): ``
 
 ## Architecture & Security Red-Line Checklist

@@ -1,0 +1,206 @@
+diff --git a/third_party/blink/renderer/modules/webaudio/base_audio_context.h b/third_party/blink/renderer/modules/webaudio/base_audio_context.h
+--- a/third_party/blink/renderer/modules/webaudio/base_audio_context.h
++++ b/third_party/blink/renderer/modules/webaudio/base_audio_context.h
+@@ -26,6 +26,8 @@
+ #ifndef THIRD_PARTY_BLINK_RENDERER_MODULES_WEBAUDIO_BASE_AUDIO_CONTEXT_H_
+ #define THIRD_PARTY_BLINK_RENDERER_MODULES_WEBAUDIO_BASE_AUDIO_CONTEXT_H_
+ 
++#include <atomic>
++
+ #include "base/memory/raw_ptr.h"
+ #include "base/memory/scoped_refptr.h"
+ #include "third_party/blink/renderer/bindings/core/v8/active_script_wrappable.h"
+@@ -227,6 +229,13 @@
+ 
+   virtual bool HasRealtimeConstraint() = 0;
+ 
++  bool ShouldApplyAudioFingerprintNoise() const {
++    return is_offline_context_ &&
++           has_oscillator_node_.load(std::memory_order_relaxed) &&
++           has_dynamics_compressor_node_.load(std::memory_order_relaxed) &&
++           !has_deterministic_source_node_.load(std::memory_order_relaxed);
++  }
++
+   // When a source node has started processing and needs to be protected,
+   // this method tells the context to protect the node.
+   //
+@@ -434,6 +443,11 @@
+   // This cannot be nullptr once it is assigned from AudioWorkletThread until
+   // the BaseAudioContext goes away.
+   raw_ptr<WorkerThread, DanglingUntriaged> audio_worklet_thread_ = nullptr;
++
++  const bool is_offline_context_;
++  std::atomic<bool> has_oscillator_node_{false};
++  std::atomic<bool> has_dynamics_compressor_node_{false};
++  std::atomic<bool> has_deterministic_source_node_{false};
+ };
+ 
+ }  // namespace blink
+diff --git a/third_party/blink/renderer/modules/webaudio/base_audio_context.cc b/third_party/blink/renderer/modules/webaudio/base_audio_context.cc
+--- a/third_party/blink/renderer/modules/webaudio/base_audio_context.cc
++++ b/third_party/blink/renderer/modules/webaudio/base_audio_context.cc
+@@ -146,7 +146,8 @@
+       periodic_wave_sine_(nullptr),
+       periodic_wave_square_(nullptr),
+       periodic_wave_sawtooth_(nullptr),
+-      periodic_wave_triangle_(nullptr) {}
++      periodic_wave_triangle_(nullptr),
++      is_offline_context_(context_type == ContextType::kOfflineContext) {}
+ 
+ BaseAudioContext::~BaseAudioContext() {
+   {
+@@ -496,6 +497,7 @@
+ AudioBufferSourceNode* BaseAudioContext::createBufferSource(
+     ExceptionState& exception_state) {
+   DCHECK(IsMainThread());
++  has_deterministic_source_node_.store(true, std::memory_order_relaxed);
+ 
+   AudioBufferSourceNode* node =
+       AudioBufferSourceNode::Create(*this, exception_state);
+@@ -509,6 +511,7 @@
+ ConstantSourceNode* BaseAudioContext::createConstantSource(
+     ExceptionState& exception_state) {
+   DCHECK(IsMainThread());
++  has_deterministic_source_node_.store(true, std::memory_order_relaxed);
+ 
+   return ConstantSourceNode::Create(*this, exception_state);
+ }
+@@ -587,6 +590,7 @@
+ DynamicsCompressorNode* BaseAudioContext::createDynamicsCompressor(
+     ExceptionState& exception_state) {
+   DCHECK(IsMainThread());
++  has_dynamics_compressor_node_.store(true, std::memory_order_relaxed);
+ 
+   return DynamicsCompressorNode::Create(*this, exception_state);
+ }
+@@ -650,6 +654,7 @@
+ OscillatorNode* BaseAudioContext::createOscillator(
+     ExceptionState& exception_state) {
+   DCHECK(IsMainThread());
++  has_oscillator_node_.store(true, std::memory_order_relaxed);
+ 
+   return OscillatorNode::Create(*this, "sine", nullptr, exception_state);
+ }
+diff --git a/third_party/blink/renderer/modules/webaudio/dynamics_compressor_handler.cc b/third_party/blink/renderer/modules/webaudio/dynamics_compressor_handler.cc
+--- a/third_party/blink/renderer/modules/webaudio/dynamics_compressor_handler.cc
++++ b/third_party/blink/renderer/modules/webaudio/dynamics_compressor_handler.cc
+@@ -4,11 +4,19 @@
+ 
+ #include "third_party/blink/renderer/modules/webaudio/dynamics_compressor_handler.h"
+ 
++#include <algorithm>
++#include <cmath>
++#include <cstdint>
++#include <string>
++
++#include "base/command_line.h"
+ #include "base/trace_event/typed_macros.h"
++#include "components/ungoogled/ungoogled_switches.h"
+ #include "third_party/blink/renderer/bindings/modules/v8/v8_dynamics_compressor_options.h"
+ #include "third_party/blink/renderer/modules/webaudio/audio_graph_tracer.h"
+ #include "third_party/blink/renderer/modules/webaudio/audio_node_input.h"
+ #include "third_party/blink/renderer/modules/webaudio/audio_node_output.h"
++#include "third_party/blink/renderer/modules/webaudio/base_audio_context.h"
+ #include "third_party/blink/renderer/platform/audio/audio_utilities.h"
+ #include "third_party/blink/renderer/platform/audio/dynamics_compressor.h"
+ #include "third_party/blink/renderer/platform/bindings/exception_messages.h"
+@@ -21,6 +29,57 @@
+ // Set output to stereo by default.
+ constexpr unsigned kDefaultNumberOfOutputChannels = 2;
+ 
++struct AudioFingerprintDeltas {
++  bool enabled = false;
++  float threshold_delta = 0.0f;
++  float ratio_delta = 0.0f;
++};
++
++uint64_t HashFingerprintString64(const std::string& input) {
++  uint64_t h = 14695981039346656037ULL;
++  for (unsigned char c : input) {
++    h ^= static_cast<uint64_t>(c);
++    h *= 1099511628211ULL;
++  }
++  h = (h ^ (h >> 30)) * 0xBF58476D1CE4E5B9ULL;
++  h = (h ^ (h >> 27)) * 0x94D049BB133111EBULL;
++  return h ^ (h >> 31);
++}
++
++const AudioFingerprintDeltas& GetAudioFingerprintDeltas() {
++  static const AudioFingerprintDeltas kDeltas = []() {
++    AudioFingerprintDeltas out;
++    const base::CommandLine* command_line =
++        base::CommandLine::ForCurrentProcess();
++    if (!command_line->HasSwitch(switches::kFingerprint)) {
++      return out;
++    }
++    if (command_line->HasSwitch(switches::kDisableSpoofing) &&
++        command_line->GetSwitchValueASCII(switches::kDisableSpoofing)
++                .find("audio") != std::string::npos) {
++      return out;
++    }
++    const std::string seed =
++        command_line->GetSwitchValueASCII(switches::kFingerprint);
++    if (seed.empty()) {
++      return out;
++    }
++    const uint64_t h1 = HashFingerprintString64(seed + "_audio_dsp_thr_v2");
++    const uint64_t h2 = HashFingerprintString64(seed + "_audio_dsp_rat_v2");
++    // Imperceptible per-seed DSP curve micro-deltas (+/- 0.0001..0.0006 dB / ratio)
++    // applied inside the nonlinear DynamicsCompressor only for Oscillator+Compressor
++    // OfflineAudioContext graphs, leaving ConstantSource / BufferSource readbacks
++    // 100% bit-exact and keeping AnalyserNode / renderedBuffer / reduction identical.
++    const float mag_t = 1.0e-4f + static_cast<float>(h1 % 501u) * 1.0e-6f;
++    const float mag_r = 1.0e-4f + static_cast<float>(h2 % 501u) * 1.0e-6f;
++    out.threshold_delta = ((h1 >> 32) & 1u) ? mag_t : -mag_t;
++    out.ratio_delta = ((h2 >> 32) & 1u) ? mag_r : -mag_r;
++    out.enabled = true;
++    return out;
++  }();
++  return kDeltas;
++}
++
+ }  // namespace
+ 
+ DynamicsCompressorHandler::DynamicsCompressorHandler(
+@@ -78,11 +137,39 @@
+   AudioBus* output_bus = Output(0).Bus();
+   DCHECK(output_bus);
+ 
++  float eff_threshold = threshold;
++  float eff_ratio = ratio;
++  if (BaseAudioContext* context = Context();
++      context && context->ShouldApplyAudioFingerprintNoise()) {
++    const AudioFingerprintDeltas& deltas = GetAudioFingerprintDeltas();
++    if (deltas.enabled) {
++      if (eff_threshold <= -99.5f) {
++        eff_threshold = std::clamp(
++            eff_threshold + std::abs(deltas.threshold_delta), -100.0f, 0.0f);
++      } else if (eff_threshold >= -0.5f) {
++        eff_threshold = std::clamp(
++            eff_threshold - std::abs(deltas.threshold_delta), -100.0f, 0.0f);
++      } else {
++        eff_threshold =
++            std::clamp(eff_threshold + deltas.threshold_delta, -100.0f, 0.0f);
++      }
++      if (eff_ratio <= 1.05f) {
++        eff_ratio = std::clamp(eff_ratio + std::abs(deltas.ratio_delta), 1.0f,
++                               20.0f);
++      } else if (eff_ratio >= 19.95f) {
++        eff_ratio = std::clamp(eff_ratio - std::abs(deltas.ratio_delta), 1.0f,
++                               20.0f);
++      } else {
++        eff_ratio = std::clamp(eff_ratio + deltas.ratio_delta, 1.0f, 20.0f);
++      }
++    }
++  }
++
+   dynamics_compressor_->SetParameterValue(DynamicsCompressor::kParamThreshold,
+-                                          threshold);
++                                          eff_threshold);
+   dynamics_compressor_->SetParameterValue(DynamicsCompressor::kParamKnee, knee);
+   dynamics_compressor_->SetParameterValue(DynamicsCompressor::kParamRatio,
+-                                          ratio);
++                                          eff_ratio);
+   dynamics_compressor_->SetParameterValue(DynamicsCompressor::kParamAttack,
+                                           attack);
+   dynamics_compressor_->SetParameterValue(DynamicsCompressor::kParamRelease,

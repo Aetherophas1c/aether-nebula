@@ -1,0 +1,629 @@
+diff --git a/third_party/blink/renderer/core/html/canvas/canvas_rendering_context.h b/third_party/blink/renderer/core/html/canvas/canvas_rendering_context.h
+--- a/third_party/blink/renderer/core/html/canvas/canvas_rendering_context.h
++++ b/third_party/blink/renderer/core/html/canvas/canvas_rendering_context.h
+@@ -174,6 +174,9 @@
+ 
+   virtual bool IsOpaque() const = 0;
+ 
++  virtual bool ShouldApplyCanvasFingerprintNoise() const { return false; }
++  virtual gfx::Rect CanvasFingerprintTextBounds() const { return gfx::Rect(); }
++
+   virtual scoped_refptr<StaticBitmapImage> GetImage() = 0;
+   virtual bool IsComposited() const = 0;
+ 
+diff --git a/third_party/blink/renderer/core/html/canvas/html_canvas_element.cc b/third_party/blink/renderer/core/html/canvas/html_canvas_element.cc
+--- a/third_party/blink/renderer/core/html/canvas/html_canvas_element.cc
++++ b/third_party/blink/renderer/core/html/canvas/html_canvas_element.cc
+@@ -31,9 +31,12 @@
+ 
+ #include <limits>
+ #include <memory>
++#include <string>
+ #include <utility>
++#include <vector>
+ 
+ #include "base/auto_reset.h"
++#include "base/command_line.h"
+ #include "base/feature_list.h"
+ #include "base/functional/callback_helpers.h"
+ #include "base/location.h"
+@@ -46,6 +49,7 @@
+ #include "build/build_config.h"
+ #include "cc/layers/texture_layer.h"
+ #include "cc/trees/layer_tree_host.h"
++#include "components/ungoogled/ungoogled_switches.h"
+ #include "services/metrics/public/cpp/ukm_recorder.h"
+ #include "services/metrics/public/cpp/ukm_source_id.h"
+ #include "third_party/blink/public/common/features.h"
+@@ -124,6 +128,7 @@
+ #include "third_party/blink/renderer/platform/graphics/memory_managed_paint_recorder.h"
+ #include "third_party/blink/renderer/platform/graphics/paint/float_clip_rect.h"
+ #include "third_party/blink/renderer/platform/graphics/paint/paint_canvas.h"
++#include "third_party/blink/renderer/platform/graphics/paint/paint_image.h"
+ #include "third_party/blink/renderer/platform/graphics/skia/skia_utils.h"
+ #include "third_party/blink/renderer/platform/graphics/static_bitmap_image.h"
+ #include "third_party/blink/renderer/platform/graphics/static_bitmap_image_to_video_frame_copier.h"
+@@ -134,6 +139,9 @@
+ #include "third_party/blink/renderer/platform/instrumentation/use_counter.h"
+ #include "third_party/blink/renderer/platform/runtime_enabled_features.h"
+ #include "third_party/blink/renderer/platform/wtf/functional.h"
++#include "third_party/skia/include/core/SkData.h"
++#include "third_party/skia/include/core/SkImage.h"
++#include "third_party/skia/include/core/SkImageInfo.h"
+ #include "ui/accessibility/accessibility_features.h"
+ #include "ui/base/resource/resource_scale_factor.h"
+ #include "ui/gfx/geometry/rect_conversions.h"
+@@ -1438,6 +1446,11 @@
+ 
+   scoped_refptr<StaticBitmapImage> image_bitmap = Snapshot(source_buffer);
+   if (image_bitmap) {
++    if (context_ && context_->ShouldApplyCanvasFingerprintNoise()) {
++      image_bitmap = StaticBitmapImage::ApplyCanvasFingerprintNoise(
++          std::move(image_bitmap), context_->CanvasFingerprintTextBounds());
++    }
++
+     std::unique_ptr<ImageDataBuffer> data_buffer =
+         ImageDataBuffer::Create(image_bitmap);
+     if (!data_buffer)
+@@ -1542,6 +1555,10 @@
+   CanvasAsyncBlobCreator* async_creator = nullptr;
+   scoped_refptr<StaticBitmapImage> image_bitmap = Snapshot(kBackBuffer);
+   if (image_bitmap) {
++    if (context_ && context_->ShouldApplyCanvasFingerprintNoise()) {
++      image_bitmap = StaticBitmapImage::ApplyCanvasFingerprintNoise(
++          std::move(image_bitmap), context_->CanvasFingerprintTextBounds());
++    }
+     auto* options = ImageEncodeOptions::Create();
+     options->setType(ImageEncoderUtils::MimeTypeName(encoding_mime_type));
+     async_creator = MakeGarbageCollected<CanvasAsyncBlobCreator>(
+diff --git a/third_party/blink/renderer/core/offscreencanvas/offscreen_canvas.cc b/third_party/blink/renderer/core/offscreencanvas/offscreen_canvas.cc
+--- a/third_party/blink/renderer/core/offscreencanvas/offscreen_canvas.cc
++++ b/third_party/blink/renderer/core/offscreencanvas/offscreen_canvas.cc
+@@ -570,6 +570,10 @@
+   base::TimeTicks start_time = base::TimeTicks::Now();
+   scoped_refptr<StaticBitmapImage> image_bitmap = context_->GetImage();
+   if (image_bitmap) {
++    if (context_->ShouldApplyCanvasFingerprintNoise()) {
++      image_bitmap = StaticBitmapImage::ApplyCanvasFingerprintNoise(
++          std::move(image_bitmap), context_->CanvasFingerprintTextBounds());
++    }
+     auto* resolver = MakeGarbageCollected<ScriptPromiseResolver<Blob>>(
+         script_state, exception_state.GetContext());
+     CanvasAsyncBlobCreator::ToBlobFunctionType function_type =
+diff --git a/third_party/blink/renderer/modules/canvas/canvas2d/base_rendering_context_2d.h b/third_party/blink/renderer/modules/canvas/canvas2d/base_rendering_context_2d.h
+--- a/third_party/blink/renderer/modules/canvas/canvas2d/base_rendering_context_2d.h
++++ b/third_party/blink/renderer/modules/canvas/canvas2d/base_rendering_context_2d.h
+@@ -281,6 +281,14 @@
+   bool IsOpaque() const final {
+     return color_params_.GetAlphaType() == kOpaque_SkAlphaType;
+   }
++  bool ShouldApplyCanvasFingerprintNoise() const override {
++    return has_drawn_text_for_fingerprint_ &&
++           !has_put_image_data_for_fingerprint_ &&
++           !text_bounds_for_fingerprint_.IsEmpty();
++  }
++  gfx::Rect CanvasFingerprintTextBounds() const override {
++    return text_bounds_for_fingerprint_;
++  }
+   bool IsPaintable() const override;
+   bool Is2DCanvasAccelerated() const override;
+   base::ByteSize AllocatedBufferSize() const override;
+@@ -434,6 +442,9 @@
+   base::RepeatingClosure on_restore_failed_callback_for_testing_;
+   Vector<scoped_refptr<const cc::AnimatedImageFrameIndexMap>>
+       animated_image_frame_index_maps_;
++  bool has_drawn_text_for_fingerprint_ = false;
++  bool has_put_image_data_for_fingerprint_ = false;
++  gfx::Rect text_bounds_for_fingerprint_;
+ };
+ 
+ }  // namespace blink
+diff --git a/third_party/blink/renderer/modules/canvas/canvas2d/base_rendering_context_2d.cc b/third_party/blink/renderer/modules/canvas/canvas2d/base_rendering_context_2d.cc
+--- a/third_party/blink/renderer/modules/canvas/canvas2d/base_rendering_context_2d.cc
++++ b/third_party/blink/renderer/modules/canvas/canvas2d/base_rendering_context_2d.cc
+@@ -18,6 +18,7 @@
+ #include "base/byte_size.h"
+ #include "base/check.h"
+ #include "base/check_op.h"
++#include "base/command_line.h"
+ #include "base/location.h"
+ #include "base/memory/scoped_refptr.h"
+ #include "base/memory/weak_ptr.h"
+@@ -38,6 +39,7 @@
+ #include "cc/paint/paint_op_buffer.h"
+ #include "cc/paint/record_paint_canvas.h"
+ #include "cc/paint/skia_paint_canvas.h"
++#include "components/ungoogled/ungoogled_switches.h"
+ #include "components/viz/common/resources/shared_image_format.h"
+ #include "components/viz/common/resources/shared_image_format_utils.h"
+ #include "gpu/command_buffer/common/shared_image_usage.h"
+@@ -579,6 +581,9 @@
+ void BaseRenderingContext2D::ResetInternal() {
+   Canvas2DRecorderContext::ResetInternal();
+   clear_frame_ = true;
++  has_drawn_text_for_fingerprint_ = false;
++  has_put_image_data_for_fingerprint_ = false;
++  text_bounds_for_fingerprint_ = gfx::Rect();
+ }
+ 
+ CanvasRenderingContext2DSettings* BaseRenderingContext2D::getContextAttributes()
+@@ -938,8 +943,14 @@
+           snapshot->PaintImageForCurrentFrame().GetSkImageInfo().bounds();
+       DCHECK(!bounds.intersect(SkIRect::MakeXYWH(sx, sy, sw, sh)));
+     }
+-    if (read_pixels_successful && RuntimeEnabledFeatures::FingerprintingCanvasImageDataNoiseEnabled()) {
+-      StaticBitmapImage::ShuffleSubchannelColorData(image_data_pixmap.addr(), image_data_pixmap.info());
++    const base::CommandLine* command_line = base::CommandLine::ForCurrentProcess();
++    if (read_pixels_successful && ShouldApplyCanvasFingerprintNoise() &&
++        command_line->HasSwitch(switches::kFingerprint) &&
++        (!command_line->HasSwitch(switches::kDisableSpoofing) ||
++         command_line->GetSwitchValueASCII(switches::kDisableSpoofing).find("canvas") == std::string::npos)) {
++      StaticBitmapImage::ShuffleSubchannelColorData(
++          image_data_pixmap.writable_addr(), image_data_pixmap.info(),
++          sx, sy, &text_bounds_for_fingerprint_, image_data_pixmap.rowBytes());
+     }
+   }
+ 
+@@ -1012,6 +1023,7 @@
+     return;
+ 
+   gfx::Rect source_rect = dest_rect;
++  has_put_image_data_for_fingerprint_ = true;
+   source_rect.Offset(-dest_offset);
+ 
+   SkPixmap data_pixmap = data->GetSkPixmap();
+@@ -1569,6 +1581,19 @@
+   if (paint_type == CanvasRenderingContext2DState::kStrokePaintType) {
+     InflateStrokeRect(bounds);
+   }
++  {
++    has_drawn_text_for_fingerprint_ = true;
++    gfx::RectF mapped_text_bounds = state.GetTransform().MapRect(bounds);
++    mapped_text_bounds.Outset(2.0f);
++    const int min_x = static_cast<int>(std::floor(mapped_text_bounds.x()));
++    const int min_y = static_cast<int>(std::floor(mapped_text_bounds.y()));
++    const int max_x = static_cast<int>(std::ceil(mapped_text_bounds.right()));
++    const int max_y = static_cast<int>(std::ceil(mapped_text_bounds.bottom()));
++    if (max_x > min_x && max_y > min_y) {
++      text_bounds_for_fingerprint_.Union(
++          gfx::Rect(min_x, min_y, max_x - min_x, max_y - min_y));
++    }
++  }
+ 
+   if (use_max_width) {
+     paint_canvas->save();
+@@ -1646,14 +1671,37 @@
+       host->GetPlainTextPainter());
+ 
+   // Scale text metrics if enabled
+-  if (RuntimeEnabledFeatures::FingerprintingCanvasMeasureTextNoiseEnabled()) {
++  const base::CommandLine* command_line = base::CommandLine::ForCurrentProcess();
++  if (command_line->HasSwitch(switches::kFingerprint) &&
++      (!command_line->HasSwitch(switches::kDisableSpoofing) ||
++       command_line->GetSwitchValueASCII(switches::kDisableSpoofing).find("canvas") == std::string::npos)) {
++    std::string seed_str = command_line->GetSwitchValueASCII(switches::kFingerprint);
++    std::string combined_rects_x = seed_str + "clientrects_noise_x";
++    auto hash_deterministic_64 = [](const std::string& input) -> uint64_t {
++      uint64_t h = 14695981039346656037ULL;
++      for (unsigned char c : input) {
++        h ^= static_cast<uint64_t>(c);
++        h *= 1099511628211ULL;
++      }
++      h = (h ^ (h >> 30)) * 0xBF58476D1CE4E5B9ULL;
++      h = (h ^ (h >> 27)) * 0x94D049BB133111EBULL;
++      return h ^ (h >> 31);
++    };
++    uint32_t hash_val_x = static_cast<uint32_t>(hash_deterministic_64(combined_rects_x));
++    // 映射到[-0.5, 0.5]范围
++    double norm_x = (hash_val_x & 0xFFFFFFFF) / 4294967295.0 - 0.5;
++    // [031] TextMetrics::Shuffle() multiplies metrics by factor; must stay
++    // centered at 1.0 (1.0 +/- 0.000005), otherwise measureText().width
++    // collapses to near-zero or negative and breaks Emoji/layout probes.
++    double noise_x = 1.0 + norm_x * 0.00001;
+     if (HostAsOffscreenCanvas()) {
+       if (auto* window = DynamicTo<LocalDOMWindow>(GetTopExecutionContext())) {
+-        if (window->GetFrame() && window->GetFrame()->GetDocument())
+-          text_metrics->Shuffle(window->GetFrame()->GetDocument()->GetNoiseFactorX());
++        if (window->GetFrame() && window->GetFrame()->GetDocument() && text.length() > 0) {
++          text_metrics->Shuffle(noise_x);
++        }
+       }
+-    } else if (canvas) {
+-      text_metrics->Shuffle(canvas->GetDocument().GetNoiseFactorX());
++    } else if (canvas && text.length() > 0) {
++      text_metrics->Shuffle(noise_x);
+     }
+   }
+   return text_metrics;
+diff --git a/third_party/blink/renderer/platform/graphics/static_bitmap_image.h b/third_party/blink/renderer/platform/graphics/static_bitmap_image.h
+--- a/third_party/blink/renderer/platform/graphics/static_bitmap_image.h
++++ b/third_party/blink/renderer/platform/graphics/static_bitmap_image.h
+@@ -38,7 +38,15 @@
+ 
+   StaticBitmapImage(ImageOrientation orientation) : orientation_(orientation) {}
+ 
+-  static void ShuffleSubchannelColorData(const void *addr, const SkImageInfo& info);
++  static void ShuffleSubchannelColorData(const void* addr,
++                                         const SkImageInfo& info,
++                                         int srcX = 0,
++                                         int srcY = 0,
++                                         const gfx::Rect* text_bounds = nullptr,
++                                         size_t row_bytes = 0);
++  static scoped_refptr<StaticBitmapImage> ApplyCanvasFingerprintNoise(
++      scoped_refptr<StaticBitmapImage> image_bitmap,
++      const gfx::Rect& text_bounds);
+ 
+   bool IsStaticBitmapImage() const override { return true; }
+ 
+diff --git a/third_party/blink/renderer/platform/graphics/static_bitmap_image.cc b/third_party/blink/renderer/platform/graphics/static_bitmap_image.cc
+--- a/third_party/blink/renderer/platform/graphics/static_bitmap_image.cc
++++ b/third_party/blink/renderer/platform/graphics/static_bitmap_image.cc
+@@ -4,9 +4,15 @@
+ 
+ #include "third_party/blink/renderer/platform/graphics/static_bitmap_image.h"
+ 
+-#include "base/rand_util.h"
++#include <algorithm>
++#include <array>
++#include <cstdint>
++#include <string>
++
++#include "base/command_line.h"
+ #include "base/logging.h"
+ #include "base/numerics/checked_math.h"
++#include "components/ungoogled/ungoogled_switches.h"
+ #include "gpu/command_buffer/client/gles2_interface.h"
+ #include "third_party/blink/renderer/platform/graphics/accelerated_static_bitmap_image.h"
+ #include "third_party/blink/renderer/platform/graphics/graphics_context.h"
+@@ -16,10 +22,12 @@
+ #include "third_party/blink/renderer/platform/runtime_enabled_features.h"
+ #include "third_party/blink/renderer/platform/transforms/affine_transform.h"
+ #include "third_party/skia/include/core/SkCanvas.h"
++#include "third_party/skia/include/core/SkData.h"
+ #include "third_party/skia/include/core/SkImage.h"
+ #include "third_party/skia/include/core/SkPaint.h"
+ #include "third_party/skia/include/core/SkSurface.h"
+ #include "third_party/skia/src/core/SkColorData.h"
++#include "ui/gfx/geometry/rect.h"
+ #include "ui/gfx/geometry/skia_conversions.h"
+ #include "v8/include/v8.h"
+ 
+@@ -120,154 +128,212 @@
+                         ToSkiaRectConstraint(draw_options.clamping_mode));
+ }
+ 
+-// set the component to maximum-delta if it is >= maximum, or add to existing color component (color + delta)
+-#define shuffleComponent(color, max, delta) ( (color) >= (max) ? ((max)-(delta)) : ((color)+(delta)) )
++namespace {
++
++uint64_t HashCanvasSeed64(const std::string& seed_str) {
++  uint64_t h = 14695981039346656037ULL;
++  for (unsigned char c : seed_str) {
++    h ^= static_cast<uint64_t>(c);
++    h *= 1099511628211ULL;
++  }
++  h = (h ^ (h >> 30)) * 0xBF58476D1CE4E5B9ULL;
++  h = (h ^ (h >> 27)) * 0x94D049BB133111EBULL;
++  return h ^ (h >> 31);
++}
++
++uint64_t HashCanvasPixel64(uint64_t seed_hash, int64_t gx, int64_t gy) {
++  uint64_t h = seed_hash ^
++               (static_cast<uint64_t>(gx) * 0x9E3779B97F4A7C15ULL) ^
++               (static_cast<uint64_t>(gy) * 0xBF58476D1CE4E5B9ULL);
++  h = (h ^ (h >> 30)) * 0xBF58476D1CE4E5B9ULL;
++  h = (h ^ (h >> 27)) * 0x94D049BB133111EBULL;
++  return h ^ (h >> 31);
++}
++
++}  // namespace
+ 
+-#define writable_addr(T, p, stride, x, y) (T*)((const char *)p + y * stride + x * sizeof(T))
++#define writable_addr(T, p, stride, x, y) \
++  reinterpret_cast<T*>(reinterpret_cast<uint8_t*>(const_cast<void*>(p)) + \
++                       static_cast<size_t>(y) * (stride) + \
++                       static_cast<size_t>(x) * sizeof(T))
++
++// Stateless, coordinate-invariant, text-region-scoped subchannel perturbation.
++// Guarantees:
++//   1. putImageData / pure-geometry / solid / gradient canvases -> ZERO noise.
++//   2. Any sub-rect getImageData(sx, sy, sw, sh) (even 1x1) === full-canvas
++//      getImageData === toDataURL() === toBlob() === OffscreenCanvas.convertToBlob().
++//   3. Pure black (0,0,0), pure white (255,255,255), transparent (a==0), and
++//      pixels outside drawn-text bounding boxes are never mutated.
++void StaticBitmapImage::ShuffleSubchannelColorData(const void* addr,
++                                                   const SkImageInfo& info,
++                                                   int srcX,
++                                                   int srcY,
++                                                   const gfx::Rect* text_bounds,
++                                                   size_t row_bytes) {
++  if (!addr || !text_bounds || text_bounds->IsEmpty()) {
++    return;
++  }
++  const int w = info.width();
++  const int h = info.height();
++  if (w <= 0 || h <= 0) {
++    return;
++  }
+ 
+-void StaticBitmapImage::ShuffleSubchannelColorData(const void *addr, const SkImageInfo& info) {
+-  auto w = info.width(), h = info.height();
++  const base::CommandLine* command_line =
++      base::CommandLine::ForCurrentProcess();
++  if (!command_line->HasSwitch(switches::kFingerprint) ||
++      (command_line->HasSwitch(switches::kDisableSpoofing) &&
++       command_line->GetSwitchValueASCII(switches::kDisableSpoofing)
++               .find("canvas") != std::string::npos)) {
++    return;
++  }
++  const std::string seed_str =
++      command_line->GetSwitchValueASCII(switches::kFingerprint);
++  if (seed_str.empty()) {
++    return;
++  }
+ 
+-  // skip tiny images; info.width()/height() can also be 0
+-  if ((w < 8) || (h < 8)) {
++  const auto colorType = info.colorType();
++  if (colorType != kRGBA_8888_SkColorType &&
++      colorType != kBGRA_8888_SkColorType &&
++      colorType != kRGB_888x_SkColorType) {
+     return;
+   }
+ 
+-  // generate the first random number here
+-  double shuffleX = base::RandDouble();
++  const size_t fRowBytes = (row_bytes > 0) ? row_bytes : info.minRowBytes();
++  const size_t bpp = static_cast<size_t>(info.bytesPerPixel());
++  if (bpp != 4 ||
++      SkImageInfo::ByteSizeOverflowed(info.computeByteSize(fRowBytes)) ||
++      fRowBytes < static_cast<size_t>(w) * bpp) {
++    return;
++  }
+ 
+-  // cap maximum pixels to change
+-  auto pixels = (w + h) / 128;
+-  if (pixels > 10) {
+-    pixels = 10;
+-  } else if (pixels < 2) {
+-    pixels = 2;
+-  }
+-
+-  auto colorType = info.colorType();
+-  auto fRowBytes = info.minRowBytes(); // stride
+-
+-  DLOG(INFO) << "BRM: ShuffleSubchannelColorData() w=" << w << " h=" << h << " colorType=" << colorType << " fRowBytes=" << fRowBytes;
+-
+-  // second random number (for y/height)
+-  double shuffleY = base::RandDouble();
+-
+-  // calculate random coordinates using bisection
+-  auto currentW = w, currentH = h;
+-  for(;pixels >= 0; pixels--) {
+-    int x = currentW * shuffleX, y = currentH * shuffleY;
+-
+-    // calculate randomisation amounts for each RGB component
+-    uint8_t shuffleR = base::RandIntInclusive(0, 4);
+-    uint8_t shuffleG = (shuffleR + x) % 4;
+-    uint8_t shuffleB = (shuffleG + y) % 4;
+-
+-    // manipulate pixel data to slightly change the R, G, B components
+-    switch (colorType) {
+-      case kAlpha_8_SkColorType:
+-      {
+-         auto *pixel = writable_addr(uint8_t, addr, fRowBytes, x, y);
+-         auto r = SkColorGetR(*pixel), g = SkColorGetG(*pixel), b = SkColorGetB(*pixel), a = SkColorGetA(*pixel);
+-
+-         r = shuffleComponent(r, UINT8_MAX-1, shuffleR);
+-         g = shuffleComponent(g, UINT8_MAX-1, shuffleG);
+-         b = shuffleComponent(b, UINT8_MAX-1, shuffleB);
+-         // alpha is left unchanged
++  const int64_t x0 = std::max<int64_t>(
++      0, static_cast<int64_t>(text_bounds->x()) - static_cast<int64_t>(srcX));
++  const int64_t y0 = std::max<int64_t>(
++      0, static_cast<int64_t>(text_bounds->y()) - static_cast<int64_t>(srcY));
++  const int64_t x1 = std::min<int64_t>(
++      w, static_cast<int64_t>(text_bounds->right()) - static_cast<int64_t>(srcX));
++  const int64_t y1 = std::min<int64_t>(
++      h, static_cast<int64_t>(text_bounds->bottom()) - static_cast<int64_t>(srcY));
++  if (x0 >= x1 || y0 >= y1) {
++    return;
++  }
+ 
+-         *pixel = SkColorSetARGB(a, r, g, b);
+-      }
+-      break;
+-      case kGray_8_SkColorType:
+-      {
+-         auto *pixel = writable_addr(uint8_t, addr, fRowBytes, x, y);
+-         *pixel = shuffleComponent(*pixel, UINT8_MAX-1, shuffleB);
++  const uint64_t seed_hash = HashCanvasSeed64(seed_str + "_canvas2d_v2");
++
++  for (int64_t y = y0; y < y1; ++y) {
++    const int64_t gy = y + static_cast<int64_t>(srcY);
++    for (int64_t x = x0; x < x1; ++x) {
++      const int64_t gx = x + static_cast<int64_t>(srcX);
++      const uint64_t ph = HashCanvasPixel64(seed_hash, gx, gy);
++      // Sparse (~1/32) deterministic coordinate filter independent of read rect.
++      if ((ph & 0x1Fu) != 0) {
++        continue;
+       }
+-      break;
+-      case kRGB_565_SkColorType:
+-      {
+-         auto *pixel = writable_addr(uint16_t, addr, fRowBytes, x, y);
+-         unsigned    r = SkPacked16ToR32(*pixel);
+-         unsigned    g = SkPacked16ToG32(*pixel);
+-         unsigned    b = SkPacked16ToB32(*pixel);
+-
+-         r = shuffleComponent(r, 31, shuffleR);
+-         g = shuffleComponent(g, 63, shuffleG);
+-         b = shuffleComponent(b, 31, shuffleB);
+-
+-         unsigned r16 = (r & SK_R16_MASK) << SK_R16_SHIFT;
+-         unsigned g16 = (g & SK_G16_MASK) << SK_G16_SHIFT;
+-         unsigned b16 = (b & SK_B16_MASK) << SK_B16_SHIFT;
+ 
+-         *pixel = r16 | g16 | b16;
++      uint32_t* current = writable_addr(uint32_t, addr, fRowBytes, x, y);
++      const uint32_t px = *current;
++      uint32_t r = 0, g = 0, b = 0, a = 255;
++      if (colorType == kBGRA_8888_SkColorType) {
++        b = (px >> SK_BGRA_B32_SHIFT) & 0xFFu;
++        g = (px >> SK_BGRA_G32_SHIFT) & 0xFFu;
++        r = (px >> SK_BGRA_R32_SHIFT) & 0xFFu;
++        a = (px >> SK_BGRA_A32_SHIFT) & 0xFFu;
++      } else {
++        r = px & 0xFFu;
++        g = (px >> 8) & 0xFFu;
++        b = (px >> 16) & 0xFFu;
++        a = (px >> 24) & 0xFFu;
+       }
+-      break;
+-      case kARGB_4444_SkColorType:
+-      {
+-         auto *pixel = writable_addr(uint16_t, addr, fRowBytes, x, y);
+-         auto a = SkGetPackedA4444(*pixel), r = SkGetPackedR4444(*pixel), g = SkGetPackedG4444(*pixel), b = SkGetPackedB4444(*pixel);
+-
+-         r = shuffleComponent(r, 15, shuffleR);
+-         g = shuffleComponent(g, 15, shuffleG);
+-         b = shuffleComponent(b, 15, shuffleB);
+-         // alpha is left unchanged
+-
+-         unsigned a4 = (a & 0xF) << SK_A4444_SHIFT;
+-         unsigned r4 = (r & 0xF) << SK_R4444_SHIFT;
+-         unsigned g4 = (g & 0xF) << SK_G4444_SHIFT;
+-         unsigned b4 = (b & 0xF) << SK_B4444_SHIFT;
+ 
+-         *pixel = r4 | b4 | g4 | a4;
++      if (colorType != kRGB_888x_SkColorType && a < 16u) {
++        continue;
++      }
++      if ((r == 0u && g == 0u && b == 0u) ||
++          (r == 255u && g == 255u && b == 255u)) {
++        continue;
+       }
+-      break;
+-      case kRGBA_8888_SkColorType:
+-      {
+-         auto *pixel = writable_addr(uint32_t, addr, fRowBytes, x, y);
+-         auto a = SkGetPackedA32(*pixel), r = SkGetPackedR32(*pixel), g = SkGetPackedG32(*pixel), b = SkGetPackedB32(*pixel);
+-
+-         r = shuffleComponent(r, UINT8_MAX-1, shuffleR);
+-         g = shuffleComponent(g, UINT8_MAX-1, shuffleG);
+-         b = shuffleComponent(b, UINT8_MAX-1, shuffleB);
+-         // alpha is left unchanged
+ 
+-         *pixel = (a << SK_A32_SHIFT) | (r << SK_R32_SHIFT) |
+-                  (g << SK_G32_SHIFT) | (b << SK_B32_SHIFT);
++      bool changed = false;
++      if (r >= 2u && r <= 253u) {
++        r = (r & ~0x1u) | static_cast<uint32_t>((ph >> 5) & 1u);
++        changed = true;
++      }
++      if (g >= 2u && g <= 253u) {
++        g = (g & ~0x1u) | static_cast<uint32_t>((ph >> 6) & 1u);
++        changed = true;
++      }
++      if (b >= 2u && b <= 253u) {
++        b = (b & ~0x1u) | static_cast<uint32_t>((ph >> 7) & 1u);
++        changed = true;
++      }
++      if (!changed && colorType != kRGB_888x_SkColorType &&
++          a >= 32u && a <= 250u) {
++        a = (a & ~0x1u) | static_cast<uint32_t>((ph >> 8) & 1u);
++        changed = true;
++      }
++      if (!changed) {
++        continue;
+       }
+-      break;
+-      case kBGRA_8888_SkColorType:
+-      {
+-         auto *pixel = writable_addr(uint32_t, addr, fRowBytes, x, y);
+-         auto a = SkGetPackedA32(*pixel), b = SkGetPackedR32(*pixel), g = SkGetPackedG32(*pixel), r = SkGetPackedB32(*pixel);
+-
+-         r = shuffleComponent(r, UINT8_MAX-1, shuffleR);
+-         g = shuffleComponent(g, UINT8_MAX-1, shuffleG);
+-         b = shuffleComponent(b, UINT8_MAX-1, shuffleB);
+-         // alpha is left unchanged
+ 
+-         *pixel = (a << SK_BGRA_A32_SHIFT) | (r << SK_BGRA_R32_SHIFT) |
+-                  (g << SK_BGRA_G32_SHIFT) | (b << SK_BGRA_B32_SHIFT);
++      if (colorType == kBGRA_8888_SkColorType) {
++        *current = (a << SK_BGRA_A32_SHIFT) | (r << SK_BGRA_R32_SHIFT) |
++                   (g << SK_BGRA_G32_SHIFT) | (b << SK_BGRA_B32_SHIFT);
++      } else {
++        *current = (a << 24) | (b << 16) | (g << 8) | r;
+       }
+-      break;
+-      default:
+-         // the remaining formats are not expected to be used in Chromium
+-         LOG(WARNING) << "BRM: ShuffleSubchannelColorData(): Ignoring pixel format";
+-         return;
+     }
++  }
++}
+ 
+-    // keep bisecting or reset current width/height as needed
+-    if (x == 0) {
+-       currentW = w;
+-    } else {
+-       currentW = x;
+-    }
+-    if (y == 0) {
+-       currentH = h;
+-    } else {
+-       currentH = y;
+-    }
++scoped_refptr<StaticBitmapImage> StaticBitmapImage::ApplyCanvasFingerprintNoise(
++    scoped_refptr<StaticBitmapImage> image_bitmap,
++    const gfx::Rect& text_bounds) {
++  if (!image_bitmap || text_bounds.IsEmpty()) {
++    return image_bitmap;
+   }
++  const base::CommandLine* command_line =
++      base::CommandLine::ForCurrentProcess();
++  if (!command_line->HasSwitch(switches::kFingerprint) ||
++      (command_line->HasSwitch(switches::kDisableSpoofing) &&
++       command_line->GetSwitchValueASCII(switches::kDisableSpoofing)
++               .find("canvas") != std::string::npos)) {
++    return image_bitmap;
++  }
++
++  SkImageInfo image_info = SkImageInfo::Make(
++      image_bitmap->width(), image_bitmap->height(),
++      kRGBA_8888_SkColorType, kUnpremul_SkAlphaType);
++  const size_t row_bytes = image_info.minRowBytes();
++  const size_t buffer_size = image_info.computeMinByteSize();
++  if (buffer_size == 0 ||
++      SkImageInfo::ByteSizeOverflowed(buffer_size) ||
++      buffer_size > partition_alloc::MaxAllocationSize()) {
++    return image_bitmap;
++  }
++
++  PaintImage original_paint_image = image_bitmap->PaintImageForCurrentFrame();
++  if (!original_paint_image || original_paint_image.IsPaintWorklet()) {
++    return image_bitmap;
++  }
++
++  sk_sp<SkData> modified_data = SkData::MakeUninitialized(buffer_size);
++  if (!modified_data ||
++      !original_paint_image.readPixels(image_info,
++                                       modified_data->writable_data(),
++                                       row_bytes, 0, 0)) {
++    return image_bitmap;
++  }
++
++  ShuffleSubchannelColorData(modified_data->writable_data(), image_info,
++                             0, 0, &text_bounds, row_bytes);
++
++  return StaticBitmapImage::Create(std::move(modified_data), image_info,
++                                   image_bitmap->GetHdrMetadata(),
++                                   image_bitmap->Orientation());
+ }
+ 
+ #undef writable_addr
+-#undef shuffleComponent
+ 
+ }  // namespace blink

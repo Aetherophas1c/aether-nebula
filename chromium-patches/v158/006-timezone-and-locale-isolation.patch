@@ -1,0 +1,270 @@
+diff --git a/third_party/blink/renderer/core/timezone/timezone_controller.cc b/third_party/blink/renderer/core/timezone/timezone_controller.cc
+--- a/third_party/blink/renderer/core/timezone/timezone_controller.cc
++++ b/third_party/blink/renderer/core/timezone/timezone_controller.cc
+@@ -4,8 +4,11 @@
+ 
+ #include "third_party/blink/renderer/core/timezone/timezone_controller.h"
+ 
++#include <string>
++
+ #include "base/command_line.h"
+ #include "base/feature_list.h"
++#include "components/ungoogled/ungoogled_switches.h"
+ #include "mojo/public/cpp/bindings/pending_remote.h"
+ #include "mojo/public/cpp/bindings/remote.h"
+ #include "third_party/blink/public/common/features.h"
+@@ -63,6 +66,16 @@
+ }
+ 
+ String GetCurrentTimezoneId() {
++  const base::CommandLine* command_line =
++      base::CommandLine::ForCurrentProcess();
++  if (command_line->HasSwitch(::switches::kFingerprintTimezone)) {
++    std::string timezone_str =
++        command_line->GetSwitchValueASCII(::switches::kFingerprintTimezone);
++    if (!timezone_str.empty()) {
++      return String::FromUtf8(timezone_str);
++    }
++  }
++
+   std::unique_ptr<icu::TimeZone> timezone(icu::TimeZone::createDefault());
+   CHECK(timezone);
+   return GetTimezoneId(*timezone.get());
+@@ -99,6 +112,17 @@
+   if (!base::FeatureList::IsEnabled(kLazyBlinkTimezoneInit)) {
+     host_timezone_id_ = GetCurrentTimezoneId();
+   }
++
++  // Apply --timezone parameter at startup
++  const base::CommandLine* command_line =
++      base::CommandLine::ForCurrentProcess();
++  if (command_line->HasSwitch(::switches::kFingerprintTimezone)) {
++    std::string timezone_str =
++        command_line->GetSwitchValueASCII(::switches::kFingerprintTimezone);
++    if (!timezone_str.empty()) {
++      SetIcuTimeZoneAndNotifyV8(String::FromUtf8(timezone_str));
++    }
++  }
+ }
+ 
+ TimeZoneController::~TimeZoneController() = default;
+@@ -224,9 +248,26 @@
+ }
+ 
+ bool TimeZoneController::SetIcuTimeZoneAndNotifyV8(const String& timezone_id) {
+-  DCHECK(!timezone_id.empty());
++  const base::CommandLine* command_line =
++      base::CommandLine::ForCurrentProcess();
++  String actual_timezone_id;
++
++  if (command_line->HasSwitch(::switches::kFingerprintTimezone)) {
++    std::string timezone_str =
++        command_line->GetSwitchValueASCII(::switches::kFingerprintTimezone);
++    if (!timezone_str.empty()) {
++      actual_timezone_id = String::FromUtf8(timezone_str);
++    } else {
++      DCHECK(!timezone_id.empty());
++      actual_timezone_id = timezone_id;
++    }
++  } else {
++    DCHECK(!timezone_id.empty());
++    actual_timezone_id = timezone_id;
++  }
++
+   std::unique_ptr<icu::TimeZone> timezone(icu::TimeZone::createTimeZone(
+-      icu::UnicodeString(timezone_id.Ascii().data(), -1, US_INV)));
++      icu::UnicodeString(actual_timezone_id.Ascii().data(), -1, US_INV)));
+   CHECK(timezone);
+ 
+   if (*timezone == icu::TimeZone::getUnknown()) {
+diff --git a/third_party/blink/renderer/platform/text/locale_mac.mm b/third_party/blink/renderer/platform/text/locale_mac.mm
+--- a/third_party/blink/renderer/platform/text/locale_mac.mm
++++ b/third_party/blink/renderer/platform/text/locale_mac.mm
+@@ -36,6 +36,7 @@
+ #include <iterator>
+ #include <memory>
+ 
++#include "base/command_line.h"
+ #include "base/memory/ptr_util.h"
+ #include "third_party/blink/renderer/platform/language.h"
+ #include "third_party/blink/renderer/platform/runtime_enabled_features.h"
+@@ -52,7 +53,13 @@
+ }
+ 
+ static NSLocale* DetermineLocale(const String& locale) {
+-  if (!WebTestSupport::IsRunningWebTest()) {
++  // When --lang is explicitly supplied, avoid substituting the host
++  // macOS NSLocale.currentLocale (e.g. en_CN), which would leak regional
++  // date/number formatting into Blink form controls.
++  const bool has_explicit_lang =
++      base::CommandLine::InitializedForCurrentProcess() &&
++      base::CommandLine::ForCurrentProcess()->HasSwitch("lang");
++  if (!WebTestSupport::IsRunningWebTest() && !has_explicit_lang) {
+     NSLocale* current_locale = NSLocale.currentLocale;
+     String current_locale_language =
+         LanguageFromLocale(String(current_locale.localeIdentifier));
+diff --git a/ui/base/l10n/l10n_util.cc b/ui/base/l10n/l10n_util.cc
+--- a/ui/base/l10n/l10n_util.cc
++++ b/ui/base/l10n/l10n_util.cc
+@@ -47,6 +47,7 @@
+ #include "ui/base/l10n/l10n_util_collator.h"
+ #include "ui/base/resource/resource_bundle.h"
+ #include "ui/base/ui_base_paths.h"
++#include "ui/base/ui_base_switches.h"
+ 
+ #if BUILDFLAG(IS_ANDROID)
+ #include "base/i18n/android_locale.h"
+@@ -147,6 +148,23 @@
+   // On Android, query java.util.Locale for the default locale.
+   candidates.push_back(base::i18n::GetAndroidDefaultLocale());
+ #elif defined(USE_GLIB) && !BUILDFLAG(IS_CHROMEOS)
++  // Honor explicit --lang=<locale> on Linux ahead of GLib env vars so
++  // command-line locale overrides work consistently across Win/macOS/Linux.
++  if (base::CommandLine::InitializedForCurrentProcess()) {
++    const base::CommandLine* command_line =
++        base::CommandLine::ForCurrentProcess();
++    if (command_line && command_line->HasSwitch(switches::kLang)) {
++      std::string cli_lang =
++          command_line->GetSwitchValueASCII(switches::kLang);
++      if (!cli_lang.empty()) {
++        if (std::optional<LanguageTag> language_tag =
++                GetLanguageTagFromString(cli_lang)) {
++          candidates.push_back(*std::move(language_tag));
++        }
++      }
++    }
++  }
++
+   for (const char* var_name : {"LANGUAGE", "LC_ALL", "LC_MESSAGES", "LANG"}) {
+     const char* val = std::getenv(var_name);
+     if (!val || *val == '\0') {
+diff --git a/ui/base/l10n/l10n_util_mac.mm b/ui/base/l10n/l10n_util_mac.mm
+--- a/ui/base/l10n/l10n_util_mac.mm
++++ b/ui/base/l10n/l10n_util_mac.mm
+@@ -6,17 +6,62 @@
+ 
+ #import <Foundation/Foundation.h>
+ 
++#include <algorithm>
++#include <optional>
++#include <string>
++#include <string_view>
++#include <vector>
++
+ #import "base/apple/bundle_locations.h"
+ #import "base/check.h"
++#import "base/command_line.h"
+ #import "base/lazy_instance.h"
++#import "base/strings/string_split.h"
++#import "base/strings/string_util.h"
+ #import "base/strings/sys_string_conversions.h"
+ #import "ui/base/l10n/l10n_util.h"
++#import "ui/base/ui_base_switches.h"
+ 
+ namespace {
+ 
+ base::LazyInstance<std::string>::DestructorAtExit g_overridden_locale =
+     LAZY_INSTANCE_INITIALIZER;
+ 
++// Pure-ASCII BCP-47 locale casing normalizer (e.g. "en_us" -> "en-US",
++// "zh-hans-cn" -> "zh-Hans-CN", "en" -> "en-US"), safe before ICU init.
++std::string NormalizeCommandLineLocale(std::string_view raw_locale) {
++  std::string locale;
++  base::TrimWhitespaceASCII(raw_locale, base::TRIM_ALL, &locale);
++  if (locale.empty()) {
++    return std::string();
++  }
++  std::replace(locale.begin(), locale.end(), '_', '-');
++
++  std::vector<std::string> parts = base::SplitString(
++      locale, "-", base::TRIM_WHITESPACE, base::SPLIT_WANT_NONEMPTY);
++  if (parts.empty()) {
++    return std::string();
++  }
++
++  parts[0] = base::ToLowerASCII(parts[0]);
++  for (size_t i = 1; i < parts.size(); ++i) {
++    if (parts[i].size() == 4) {
++      parts[i] = base::ToLowerASCII(parts[i]);
++      if (parts[i][0] >= 'a' && parts[i][0] <= 'z') {
++        parts[i][0] = static_cast<char>(parts[i][0] - 'a' + 'A');
++      }
++    } else if (parts[i].size() == 2) {
++      parts[i] = base::ToUpperASCII(parts[i]);
++    }
++  }
++
++  std::string normalized = base::JoinString(parts, "-");
++  if (normalized == "en") {
++    normalized = "en-US";
++  }
++  return normalized;
++}
++
+ }  // namespace
+ 
+ namespace l10n_util {
+@@ -42,6 +87,28 @@
+   // NSBundle really should only be called on the main thread.
+   DCHECK(NSThread.isMainThread);
+ 
++  // Honor explicit --lang=<locale> on macOS so multi-profile instances
++  // can run concurrently with isolated UI, Intl, and Accept-Language locales
++  // without leaking host macOS NSUserDefaults/AppleLanguages settings.
++  if (base::CommandLine::InitializedForCurrentProcess()) {
++    const base::CommandLine* command_line =
++        base::CommandLine::ForCurrentProcess();
++    if (command_line && command_line->HasSwitch(switches::kLang)) {
++      std::string cli_locale = NormalizeCommandLineLocale(
++          command_line->GetSwitchValueASCII(switches::kLang));
++      if (!cli_locale.empty()) {
++        if (std::optional<std::string> resolved =
++                l10n_util::CheckAndResolveLocale(
++                    cli_locale, l10n_util::CheckLocaleMode::
++                                    kVerifyLocalizationDataExists)) {
++          g_overridden_locale.Get() =
++              (*resolved == "en") ? std::string("en-US") : *resolved;
++          return;
++        }
++      }
++    }
++  }
++
+   // Chrome really only has one concept of locale, but macOS has locale and
+   // language that can be set independently.  After talking with Chrome UX folks
+   // (Cole), the best path from an experience point of view is to map the macOS
+diff --git a/content/renderer/renderer_main.cc b/content/renderer/renderer_main.cc
+--- a/content/renderer/renderer_main.cc
++++ b/content/renderer/renderer_main.cc
+@@ -161,21 +161,24 @@
+   base::apple::ScopedNSAutoreleasePool* pool = parameters.autorelease_pool;
+ #endif  // BUILDFLAG(IS_MAC)
+ 
+-#if BUILDFLAG(IS_CHROMEOS)
++#if BUILDFLAG(IS_CHROMEOS) || BUILDFLAG(IS_LINUX)
+   // As the Zygote process starts up earlier than the browser process, it gets
+-  // its own locale (at login time for Chrome OS). So we have to set the ICU
+-  // default locale for the renderer process here.
+-  // ICU locale will be used for fallback font selection, etc.
++  // its own locale (at login time for Chrome OS, or from host LANG/LC_* on
++  // Linux). So we have to set the ICU default locale for the renderer process
++  // here so Intl.* APIs honor explicit --lang instead of leaking host locale.
+   if (command_line.HasSwitch(switches::kLang)) {
+     const std::string locale =
+         command_line.GetSwitchValueASCII(switches::kLang);
+     std::optional<base::i18n::LanguageTag> lang_tag =
+         base::i18n::GetLanguageTagFromString(locale);
+-    CHECK(lang_tag.has_value()) << "Invalid language tag: " << locale;
+-    base::i18n::SetDefaultIcuLocale(base::i18n::DefaultIcuLocaleSetterKey(),
+-                                    *lang_tag);
++    if (lang_tag.has_value()) {
++      base::i18n::SetDefaultIcuLocale(base::i18n::DefaultIcuLocaleSetterKey(),
++                                      *lang_tag);
++    }
+   }
++#endif  // BUILDFLAG(IS_CHROMEOS) || BUILDFLAG(IS_LINUX)
+ 
++#if BUILDFLAG(IS_CHROMEOS)
+   // When we start the renderer on ChromeOS if the system has core scheduling
+   // available we want to turn it on.
+   chromeos::system::EnableCoreSchedulingIfAvailable();

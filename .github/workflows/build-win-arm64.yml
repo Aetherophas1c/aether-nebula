@@ -1,0 +1,57 @@
+name: Build win-arm64 launcher
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - "PrivateBrowserManager/**"
+      - ".github/workflows/build-win-arm64.yml"
+
+jobs:
+  build:
+    runs-on: windows-11-arm
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup ARM64 Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install deps
+        run: |
+          python -m pip install --upgrade pip
+          pip install pyinstaller pywebview pythonnet clr_loader bottle pyyaml httpx socksio proxy_tools pywin32-ctypes pefile
+
+      - name: Build Nebula-arm64.exe
+        run: |
+          python -m PyInstaller --onefile --windowed --clean --noconfirm `
+            --name Nebula `
+            --icon installer/nebula.ico `
+            --paths PrivateBrowserManager `
+            --add-data "PrivateBrowserManager/ui;ui" `
+            --add-data "PrivateBrowserManager/assets;assets" `
+            --collect-all webview `
+            --hidden-import clr --hidden-import pythonnet `
+            --hidden-import socksio --hidden-import httpx --hidden-import httpcore `
+            --hidden-import http.client --hidden-import sqlite3 --hidden-import yaml `
+            --hidden-import api --hidden-import db --hidden-import proxy_parser `
+            --hidden-import vless_parser --hidden-import xray_manager `
+            --hidden-import browser_launcher --hidden-import mod_manager `
+            --hidden-import local_api_server --hidden-import http.server `
+            --hidden-import profile_transfer --hidden-import footprint_generator `
+            --hidden-import cloud_sync --hidden-import mod_store `
+            --hidden-import updater --hidden-import mcp_server `
+            --exclude-module matplotlib --exclude-module numpy `
+            --exclude-module scipy --exclude-module pandas --exclude-module PIL `
+            --exclude-module IPython --exclude-module tkinter `
+            --exclude-module PyQt5 --exclude-module PyQt6 `
+            --exclude-module PySide2 --exclude-module PySide6 `
+            PrivateBrowserManager/main.py
+          Move-Item dist/Nebula.exe dist/Nebula-arm64.exe
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Nebula-arm64-launcher
+          path: dist/Nebula-arm64.exe

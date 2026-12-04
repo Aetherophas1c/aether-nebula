@@ -199,7 +199,7 @@ def create_mod(context: Any) -> MyMod:
 - **Python 标准库**（`sqlite3`、`json`、`socket`、`hashlib`、`base64`、`http.client`、`pathlib`、`threading`、`re`、`datetime`、`urllib` 等）
 - **主程序已内置的三方库**：`httpx`（含 `socksio`）、`yaml`（PyYAML）
 
-**不要依赖未随主程序打包的 pip 包**（如 `playwright`、`selenium`、`requests`、`websockets`），否则冻结环境下会报 `ModuleNotFoundError`。若需通过 CDP 控制浏览器，可直接参考内置 `PrivateBrowserManager/mods/ai_login/cdp_injector.py` 的零依赖纯标准库 WebSocket 客户端实现。
+**不要依赖未随主程序打包的 pip 包**（如 `playwright`、`selenium`、`requests`、`websockets`），否则冻结环境下会报 `ModuleNotFoundError`。若需通过 CDP 控制浏览器，可直接参考社区 Mod `mods/ai_login/cdp_injector.py` 的零依赖纯标准库 WebSocket 客户端实现。
 
 ---
 
@@ -364,16 +364,16 @@ def create_mod(context: Any) -> HelloMod:
 
 ---
 
-## 7. 完整参考实现：`ai_login` 内置 Mod
+## 7. 完整参考实现：`ai_login` 社区 Mod（作者：余元）
 
-仓库内置的生产级 Mod [`PrivateBrowserManager/mods/ai_login/`](../PrivateBrowserManager/mods/ai_login/) 完整示范了所有能力：
+社区生产级 Mod [`mods/ai_login/`](../mods/ai_login/) 完整示范了所有能力（按需通过 Mod 商城安装，不随客户端内置）：
 
-- [`mod.json`](../PrivateBrowserManager/mods/ai_login/mod.json)：双挂载点（`topbar` + `profile_row`）与全部 4 项权限声明；
-- [`parsers.py`](../PrivateBrowserManager/mods/ai_login/parsers.py)：ChatGPT / Grok / Claude / Gemini 凭据解析、3800 字节分片 Cookie 构造与敏感文本脱敏；
-- [`store.py`](../PrivateBrowserManager/mods/ai_login/store.py)：写入工作区的独立 WAL SQLite 账号库及在线快照备份；
-- [`cdp_injector.py`](../PrivateBrowserManager/mods/ai_login/cdp_injector.py)：纯标准库 loopback WebSocket CDP 客户端；
-- [`backend.py`](../PrivateBrowserManager/mods/ai_login/backend.py)：`create_mod` 入口、经代理在线验活、CDP 注入与「纯净模式重开」编排；
-- [`panel.html`](../PrivateBrowserManager/mods/ai_login/panel.html) / [`panel.js`](../PrivateBrowserManager/mods/ai_login/panel.js) / [`panel.css`](../PrivateBrowserManager/mods/ai_login/panel.css)：适配 v1.3.3 Warm Alabaster / Warm Obsidian 双主题的前端面板。
+- [`mod.json`](../mods/ai_login/mod.json)：双挂载点（`topbar` + `profile_row`）与全部 4 项权限声明；
+- [`parsers.py`](../mods/ai_login/parsers.py)：ChatGPT / Grok / Claude / Gemini 凭据解析、3800 字节分片 Cookie 构造与敏感文本脱敏；
+- [`store.py`](../mods/ai_login/store.py)：写入工作区的独立 WAL SQLite 账号库及在线快照备份；
+- [`cdp_injector.py`](../mods/ai_login/cdp_injector.py)：纯标准库 loopback WebSocket CDP 客户端；
+- [`backend.py`](../mods/ai_login/backend.py)：`create_mod` 入口、经代理在线验活、CDP 注入与「纯净模式重开」编排；
+- [`panel.html`](../mods/ai_login/panel.html) / [`panel.js`](../mods/ai_login/panel.js) / [`panel.css`](../mods/ai_login/panel.css)：适配 Warm Alabaster / Warm Obsidian 双主题的前端面板。
 
 ---
 

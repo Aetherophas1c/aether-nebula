@@ -289,7 +289,7 @@ def validate_registry(registry_path: Path, mods_dir: Path | None = None) -> dict
                     f"{registry_path}: mods[{idx}] {url_field} must start with https://"
                 )
 
-        if mods_dir is not None and entry.get("bundled") and (mods_dir / mod_id).is_dir():
+        if mods_dir is not None and entry.get("bundled"):
             local_manifest_path = mods_dir / mod_id / "mod.json"
             if not local_manifest_path.is_file():
                 raise ManifestValidationError(
@@ -370,7 +370,7 @@ def _validate_store_entry(
             if not val.startswith("https://"):
                 raise ManifestValidationError(f"{source_label}: {url_field} must start with https://")
 
-    if mods_dir is not None and entry.get("bundled") and (mods_dir / mod_id).is_dir():
+    if mods_dir is not None and entry.get("bundled"):
         local_manifest_path = mods_dir / mod_id / "mod.json"
         if not local_manifest_path.is_file():
             raise ManifestValidationError(
@@ -556,7 +556,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument(
         "--validate-template",
         action="store_true",
-        help="Also validate mods/_template/mod.json without packaging it",
+        help="Also validate PrivateBrowserManager/mods/_template/mod.json without packaging it",
     )
     parser.add_argument(
         "--validate-only",
@@ -580,6 +580,8 @@ def main(argv: list[str] | None = None) -> int:
 
         if args.validate_template:
             tpl_dir = args.mods_dir / "_template"
+            if not tpl_dir.is_dir():
+                tpl_dir = repo_root / "PrivateBrowserManager" / "mods" / "_template"
             validate_mod_dir(tpl_dir, enforce_folder_match=False)
             print(f"[OK] Starter template valid: {tpl_dir / 'mod.json'}")
 

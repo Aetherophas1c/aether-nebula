@@ -4,7 +4,7 @@
 
 ## 投稿步骤
 
-1. 基于 [`mods/_template/`](../../mods/_template/) 开发你的 Mod，并遵守 [`docs/MOD_DEVELOPMENT_GUIDE.md`](../../docs/MOD_DEVELOPMENT_GUIDE.md) 安全红线（零外部 UI URL、仅写加密盘 `context.get_data_dir()`、最小权限声明）。
+1. 基于 [`PrivateBrowserManager/mods/_template/`](../../PrivateBrowserManager/mods/_template/) 开发你的 Mod，并遵守 [`docs/MOD_DEVELOPMENT_GUIDE.md`](../../docs/MOD_DEVELOPMENT_GUIDE.md) 安全红线（零外部 UI URL、仅写加密盘 `context.get_data_dir()`、最小权限声明）。
 2. 使用官方打包工具生成可复现 ZIP 与 SHA-256：
    ```bash
    python3 scripts/package_mods.py --mod <your_mod_id> --output-dir mod-store/packages
