@@ -20,7 +20,7 @@
 | **macOS Intel (`x86_64`)** | [Aether-Nebula-v1.4.0-macos-x86_64.dmg](https://github.com/Aetherophas1c/aether-nebula/releases/download/v1.4.0/Aether-Nebula-v1.4.0-macos-x86_64.dmg) | 291 MB |
 | **Linux x64（便携版）** | [Aether-Nebula-v1.4.0-linux-x64.tar.gz](https://github.com/Aetherophas1c/aether-nebula/releases/download/v1.4.0/Aether-Nebula-v1.4.0-linux-x64.tar.gz) | 386 MB |
 | **Linux ARM64（便携版）** | [Aether-Nebula-v1.4.0-linux-arm64.tar.gz](https://github.com/Aetherophas1c/aether-nebula/releases/download/v1.4.0/Aether-Nebula-v1.4.0-linux-arm64.tar.gz) | 471 MB |
-| **官方 Mod (`ai_login` v1.1.0 · 作者：余元)** | [nebula-mod-ai_login-v1.1.0.zip](https://github.com/Aetherophas1c/aether-nebula/releases/download/v1.4.0/nebula-mod-ai_login-v1.1.0.zip) | 31 KB |
+| **社区精选 Mod (`ai_login` v1.1.0 · 作者：余元)** | [nebula-mod-ai_login-v1.1.0.zip](https://github.com/Aetherophas1c/aether-nebula/releases/download/v1.4.0/nebula-mod-ai_login-v1.1.0.zip) | 31 KB |
 | **社区精选 Mod (`gpt_reset` v1.2.2 · 作者：owlcity)** | [nebula-mod-gpt_reset-v1.2.2.zip](https://github.com/Aetherophas1c/aether-nebula/releases/download/v1.4.0/nebula-mod-gpt_reset-v1.2.2.zip) | 880 KB |
 | **SHA-256 校验清单** | [SHA256SUMS.txt](https://github.com/Aetherophas1c/aether-nebula/releases/download/v1.4.0/SHA256SUMS.txt) | 1 KB |
 

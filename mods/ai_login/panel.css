@@ -1,0 +1,453 @@
+/* Nebula AI Login Mod — Claude Warm Alabaster × Apple macOS Sequoia Tokens */
+
+.ailogin-root {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  font-family: var(--font-sans);
+  font-size: 13.5px;
+  line-height: 1.5;
+  color: var(--text-primary);
+}
+
+.ailogin-root button,
+.ailogin-root input,
+.ailogin-root select,
+.ailogin-root option {
+  font-family: var(--font-sans);
+}
+
+.ailogin-topbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px;
+  border-bottom: 1px solid var(--border-hairline);
+  padding-bottom: 12px;
+}
+
+/* Apple Segmented Control */
+.ailogin-tabs {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 2px;
+  border-radius: 9px;
+  background-color: var(--bg-subtle);
+  border: 1px solid var(--border-hairline);
+}
+
+.ailogin-tab {
+  background: transparent;
+  color: var(--text-secondary);
+  border: 1px solid transparent;
+  border-radius: 7px;
+  padding: 5px 13px;
+  font-size: 12.5px;
+  font-weight: 500;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  transition: background-color 0.14s ease, color 0.14s ease, box-shadow 0.14s ease;
+}
+
+.ailogin-tab:hover {
+  color: var(--text-primary);
+}
+
+.ailogin-tab.active {
+  background-color: var(--bg-elevated);
+  border-color: var(--border-hairline);
+  box-shadow: var(--shadow-segment);
+  color: var(--text-primary);
+  font-weight: 600;
+}
+
+.ailogin-pill {
+  background-color: var(--accent-soft);
+  border: 1px solid var(--accent-border);
+  color: var(--accent-text);
+  padding: 0 6.5px;
+  border-radius: 999px;
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  line-height: 17px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.ailogin-hint-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  color: var(--text-secondary);
+  background-color: var(--bg-subtle);
+  border: 1px solid var(--border-hairline);
+  padding: 5px 11px;
+  border-radius: 999px;
+}
+
+/* 4-Platform Apple Segmented Switcher */
+.ailogin-platforms {
+  display: flex;
+  gap: 3px;
+  padding: 3px;
+  border-radius: 10px;
+  background-color: var(--bg-subtle);
+  border: 1px solid var(--border-hairline);
+  margin-bottom: 14px;
+}
+
+.ailogin-plat {
+  flex: 1;
+  padding: 8px 12px;
+  border-radius: 7.5px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--text-secondary);
+  font-family: var(--font-display);
+  font-size: 14px;
+  font-weight: 500;
+  letter-spacing: -0.01em;
+  cursor: pointer;
+  transition: background-color 0.14s ease, border-color 0.14s ease, color 0.14s ease, box-shadow 0.14s ease;
+}
+
+.ailogin-plat:hover {
+  color: var(--text-primary);
+}
+
+.ailogin-plat.active {
+  background-color: var(--bg-surface);
+  border-color: var(--border-hairline);
+  color: var(--accent-text);
+  font-weight: 600;
+  box-shadow: var(--shadow-segment);
+}
+
+.ailogin-grid {
+  display: grid;
+  grid-template-columns: 1.42fr 1fr;
+  gap: 14px;
+}
+
+@media (max-width: 900px) {
+  .ailogin-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+.ailogin-card {
+  background-color: var(--bg-surface);
+  border: 1px solid var(--border-hairline);
+  border-radius: 12px;
+  box-shadow: var(--shadow-card);
+  padding: 15px 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 11px;
+}
+
+.ailogin-card-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-family: var(--font-display);
+  font-size: 15px;
+  font-weight: 500;
+  letter-spacing: -0.015em;
+  color: var(--text-primary);
+}
+
+.ailogin-card-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+}
+
+.ailogin-help {
+  font-size: 12px;
+  color: var(--text-secondary);
+  line-height: 1.5;
+}
+
+.ailogin-textarea {
+  width: 100%;
+  min-height: 146px;
+  resize: vertical;
+  font-family: var(--font-mono);
+  font-size: 12px;
+  line-height: 1.55;
+}
+
+.ailogin-meta-row {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+
+.ailogin-meta-row .input {
+  font-size: 12.5px;
+  padding: 0 10px;
+}
+
+.ailogin-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 7px;
+}
+
+.ailogin-result {
+  border-radius: 10px;
+  padding: 10px 12px;
+  font-size: 12.5px;
+  line-height: 1.5;
+  border: 1px solid var(--border-hairline);
+}
+
+.ailogin-result.is-ok {
+  background-color: var(--success-soft);
+  border-color: var(--success-border);
+  color: var(--success-text);
+}
+
+.ailogin-result.is-warn {
+  background-color: var(--warning-soft);
+  border-color: var(--warning-border);
+  color: var(--warning-text);
+}
+
+.ailogin-result.is-err {
+  background-color: var(--danger-soft);
+  border-color: var(--danger-border);
+  color: var(--danger-text);
+}
+
+.ailogin-result-title {
+  font-weight: 600;
+  margin-bottom: 3px;
+}
+
+.ailogin-result-detail {
+  opacity: 0.92;
+}
+
+.ailogin-result-warn {
+  margin: 6px 0 0 16px;
+  padding: 0;
+  opacity: 0.92;
+}
+
+.ailogin-field-label {
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--text-secondary);
+}
+
+.ailogin-profile-meta {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  font-size: 12px;
+  min-height: 24px;
+}
+
+/* macOS Sequoia Grouped Option Rows */
+.ailogin-options {
+  display: flex;
+  flex-direction: column;
+  border: 1px solid var(--border-hairline);
+  border-radius: 10px;
+  background-color: var(--bg-subtle);
+  overflow: hidden;
+  margin-top: 2px;
+}
+
+.ailogin-check {
+  display: flex;
+  align-items: flex-start;
+  gap: 9px;
+  padding: 9px 11px;
+  border-bottom: 1px solid var(--border-hairline);
+  font-size: 12.5px;
+  color: var(--text-primary);
+  cursor: pointer;
+  transition: background-color 0.14s ease;
+}
+
+.ailogin-check:last-child {
+  border-bottom: none;
+}
+
+.ailogin-check:hover {
+  background-color: var(--bg-row-hover);
+}
+
+.ailogin-check input {
+  margin-top: 2px;
+  width: 15px;
+  height: 15px;
+  accent-color: var(--accent);
+  flex-shrink: 0;
+}
+
+.ailogin-check strong {
+  font-weight: 500;
+}
+
+.ailogin-check small {
+  display: block;
+  color: var(--text-secondary);
+  font-size: 11.5px;
+  margin-top: 2px;
+  line-height: 1.45;
+}
+
+.ailogin-vault-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-bottom: 11px;
+}
+
+.ailogin-filter-pills {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 2px;
+  border-radius: 9px;
+  background-color: var(--bg-subtle);
+  border: 1px solid var(--border-hairline);
+  flex-wrap: wrap;
+}
+
+.ailogin-chip {
+  background: transparent;
+  color: var(--text-secondary);
+  border: 1px solid transparent;
+  border-radius: 7px;
+  padding: 4px 11px;
+  font-size: 12px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: background-color 0.14s ease, color 0.14s ease, box-shadow 0.14s ease;
+}
+
+.ailogin-chip:hover {
+  color: var(--text-primary);
+}
+
+.ailogin-chip.active {
+  background-color: var(--bg-elevated);
+  border-color: var(--border-hairline);
+  box-shadow: var(--shadow-segment);
+  color: var(--accent-text);
+  font-weight: 600;
+}
+
+.ailogin-search-box {
+  display: flex;
+  gap: 7px;
+  align-items: center;
+}
+
+.ailogin-search-box .input {
+  width: 230px;
+  height: 31px;
+  border-radius: 8px;
+  padding: 0 11px;
+}
+
+.ailogin-table-wrap {
+  max-height: 420px;
+  overflow: auto;
+  border: 1px solid var(--border-hairline);
+  border-radius: 12px;
+  background-color: var(--bg-surface);
+  box-shadow: var(--shadow-card);
+}
+
+.ailogin-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13px;
+  line-height: 1.45;
+  font-variant-numeric: tabular-nums;
+}
+
+.ailogin-table th,
+.ailogin-table td {
+  padding: 10px 12px;
+  text-align: left;
+  border-bottom: 1px solid var(--border-hairline);
+  vertical-align: middle;
+}
+
+.ailogin-table th {
+  background-color: var(--bg-thead);
+  color: var(--text-secondary);
+  font-size: 11.5px;
+  font-weight: 500;
+  position: sticky;
+  top: 0;
+  z-index: 1;
+}
+
+.ailogin-table tbody tr:last-child td {
+  border-bottom: none;
+}
+
+.ailogin-table tbody tr {
+  transition: background-color 0.12s ease;
+}
+
+.ailogin-table tbody tr:hover {
+  background-color: var(--bg-row-hover);
+}
+
+.ailogin-acc-label {
+  font-weight: 600;
+  font-size: 13px;
+  color: var(--text-primary);
+}
+
+.ailogin-acc-sub {
+  font-size: 11.5px;
+  color: var(--text-secondary);
+  margin-top: 2px;
+}
+
+.ailogin-acc-sub.mono {
+  font-family: var(--font-mono);
+}
+
+.ailogin-masked {
+  font-family: var(--font-mono);
+  color: var(--text-tertiary);
+  font-size: 11px;
+}
+
+.ailogin-row-select {
+  height: 29px;
+  font-size: 12px;
+  max-width: 175px;
+}
+
+.ailogin-row-ops {
+  display: flex;
+  gap: 5px;
+  flex-wrap: nowrap;
+}
+
+.ailogin-empty {
+  text-align: center !important;
+  color: var(--text-tertiary);
+  padding: 34px !important;
+}

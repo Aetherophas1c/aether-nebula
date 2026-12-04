@@ -24,7 +24,7 @@ mod-store/
 
 ## 与现有体系的协同关系
 
-- **内置与模板源码**：位于 [`mods/`](../mods/)（内置 `ai_login`、开发脚手架 `_template`）。
+- **社区 Mod 与开发模板源码**：位于 [`mods/`](../mods/)（社区精选 Mod `ai_login` 作者 `余元`、`gpt_reset` 作者 `owlcity`，以及开发脚手架 `_template`，均按需通过 Mod 商城安装，不随客户端内置）。
 - **轻量兼容索引**：[`registry/mods.json`](../registry/mods.json) 保留精简核心字段，供脚本与最小化客户端读取；`mod-store/catalog.json` 在其基础上扩展商城展示字段（分类、标语、标签、UI 槽位能力、包体大小、截图与更新日志）。
 - **确定性打包与校验**：统一使用 [`scripts/package_mods.py`](../scripts/package_mods.py) 打包生成 `nebula-mod-<id>-v<version>.zip` 与 `SHA256SUMS.txt`（固定 ZIP 时间戳，字节级可复现）。
 

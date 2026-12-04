@@ -1,0 +1,64 @@
+{
+  "schema_version": 1,
+  "id": "ai_login",
+  "name": "AI 快速上号助手",
+  "version": "1.1.0",
+  "author": "余元",
+  "description": "原生集成四平台（ChatGPT / Grok / Claude / Gemini）Token 校验、加密盘账号库与指纹环境一键 Cookie 注入上号，支持主界面外置状态列、单行快捷验活/上号与内联工作台。",
+  "platforms": ["windows", "macos", "linux"],
+  "min_nebula_version": "1.1.0",
+  "backend": "backend.py",
+  "ui": {
+    "entry": "panel.html",
+    "script": "panel.js",
+    "style": "panel.css",
+    "mount_points": ["topbar", "profile_row", "toolbar", "inline_panel"],
+    "topbar_label": "AI 上号",
+    "profile_row_label": "上号",
+    "modal_size": "xl",
+    "inline_panel": true,
+    "inline_panel_title": "AI 上号快捷工作台",
+    "profile_table_columns": [
+      {
+        "id": "ai_account",
+        "label": "AI 账号",
+        "width": "188px",
+        "default_visible": true
+      }
+    ],
+    "profile_row_actions": [
+      {
+        "id": "quick_probe",
+        "label": "验活",
+        "action": "quick_probe_profile",
+        "style": "sky",
+        "title": "经环境代理在线验活当前环境绑定的 AI 账号",
+        "refresh_columns": true
+      },
+      {
+        "id": "quick_inject",
+        "label": "一键上号",
+        "action": "quick_inject_profile",
+        "style": "emerald",
+        "title": "使用已绑定的 AI 账号一键注入 Cookie 并以纯净模式重开",
+        "refresh_columns": true
+      }
+    ],
+    "toolbar_actions": [
+      {
+        "id": "batch_probe",
+        "label": "批量验活账号",
+        "action": "batch_probe_bound",
+        "style": "sky",
+        "title": "依次经各绑定环境的代理节点在线验活 AI 账号",
+        "refresh_columns": true
+      }
+    ]
+  },
+  "permissions": [
+    "vault_storage",
+    "profiles_read",
+    "browser_cdp",
+    "proxy_http"
+  ]
+}

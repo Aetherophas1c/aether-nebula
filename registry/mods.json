@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "updated_at": "2026-12-03",
+  "updated_at": "2026-12-04",
   "repository": "https://github.com/Aetherophas1c/aether-nebula",
   "store_catalog": "mod-store/catalog.json",
   "field_docs": {
@@ -23,8 +23,9 @@
       "version": "1.1.0",
       "author": "余元",
       "description": "原生集成四平台（ChatGPT / Grok / Claude / Gemini）Token 校验、加密盘账号库与指纹环境一键 Cookie 注入上号，支持主界面外置状态列、单行快捷验活/上号与内联工作台。",
-      "official": true,
-      "bundled": true,
+      "official": false,
+      "verified": true,
+      "bundled": false,
       "platforms": [
         "windows",
         "macos",
@@ -39,7 +40,7 @@
       "min_nebula_version": "1.1.0",
       "download_url": "https://github.com/Aetherophas1c/aether-nebula/releases/latest/download/nebula-mod-ai_login-v1.1.0.zip",
       "sha256": "aba349be270ac8478c151ff0db1079122a30843f8c9599d53f3afe46e5c28015",
-      "homepage": "https://github.com/Aetherophas1c/aether-nebula/releases/tag/v1.4.0"
+      "homepage": "https://github.com/Aetherophas1c/aether-nebula/tree/main/mods/ai_login"
     },
     {
       "id": "gpt_reset",
@@ -48,6 +49,7 @@
       "author": "owlcity",
       "description": "检测 ChatGPT 会话是否过期，读取 5 小时 / 每周额度与每张重置卡的到期时间，一键用掉最早到期的重置卡；支持按环境时区在临时聊天（隐私模式）中发送随机问题定时保活。",
       "official": false,
+      "verified": true,
       "bundled": false,
       "platforms": [
         "windows",
