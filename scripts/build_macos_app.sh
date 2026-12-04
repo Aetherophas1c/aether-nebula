@@ -171,14 +171,14 @@ echo "=================================================================="
   --noconfirm \
   --name "$APP_DISPLAY_NAME" \
   --osx-bundle-identifier "$APP_BUNDLE_ID" \
-  "${ICON_ARGS[@]}" \
+  ${ICON_ARGS[@]+"${ICON_ARGS[@]}"} \
   --paths "$PKG_DIR" \
   --distpath "$DIST_WORK" \
   --workpath "$WORK_DIR" \
   --specpath "$SPEC_DIR" \
   --add-data "$UI_DIR:ui" \
   --add-data "$ASSETS_DIR:assets" \
-  "${MODS_DATA_ARGS[@]}" \
+  ${MODS_DATA_ARGS[@]+"${MODS_DATA_ARGS[@]}"} \
   --collect-all "webview" \
   --hidden-import "objc" \
   --hidden-import "AppKit" \
