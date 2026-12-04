@@ -106,7 +106,7 @@ def test_manager_api_full_lifecycle(tmp_path: Path) -> None:
         sys_resp = api.get_system_status()
         _assert_api_response(sys_resp, expect_ok=True)
         assert sys_resp["data"]["vault_mounted"] is True
-        assert sys_resp["data"]["app_version"] == "1.4.0"
+        assert sys_resp["data"]["app_version"] == "1.4.1"
 
         # Group CRUD
         g_create = api.create_group("US Shops", "#10b981")

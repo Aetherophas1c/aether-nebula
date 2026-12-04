@@ -502,6 +502,17 @@ def _sanitize_portable_profile(
     if not isinstance(profile, dict):
         raise ProfileTransferError("profile 必须为字典对象")
     cleaned = {k: v for k, v in profile.items() if k not in _DB_LOCAL_PROFILE_KEYS}
+    if "strict_software_raster" in cleaned:
+        raw_sw = cleaned["strict_software_raster"]
+        if isinstance(raw_sw, str):
+            stripped = raw_sw.strip().lower()
+            cleaned["strict_software_raster"] = (
+                1 if stripped and stripped not in ("0", "false", "no", "off") else 0
+            )
+        else:
+            cleaned["strict_software_raster"] = 1 if bool(raw_sw) else 0
+    else:
+        cleaned["strict_software_raster"] = 0
     if freeze_color_scheme:
         raw_scheme = str(cleaned.get("color_scheme") or "auto").strip().lower()
         if not raw_scheme or raw_scheme == "auto":
@@ -1538,6 +1549,12 @@ def inspect_profile_bundle(
 
     zf, manifest, was_encrypted = _open_and_verify_bundle_zip(raw, password=password)
     try:
+        prof_meta = manifest.get("profile")
+        inspect_warnings: list[str] = []
+        if isinstance(prof_meta, dict) and prof_meta.get("refresh_rate") in (None, ""):
+            inspect_warnings.append(
+                "导出包中的环境未设置固定刷新率 (refresh_rate)，跨机迁移至高刷屏时建议设为 60 Hz"
+            )
         return {
             "valid": True,
             "encrypted": was_encrypted,
@@ -1545,13 +1562,14 @@ def inspect_profile_bundle(
             "schema_version": int(manifest["schema_version"]),
             "exported_at": manifest.get("exported_at"),
             "source_os": manifest.get("source_os"),
-            "profile": manifest.get("profile"),
+            "profile": prof_meta,
             "node": manifest.get("node"),
             "has_node": bool(manifest.get("has_node")),
             "has_cookies": bool(manifest.get("has_cookies")),
             "has_user_data": bool(manifest.get("has_user_data")),
             "cookie_count": int(manifest.get("cookie_count") or 0),
             "user_data_file_count": int(manifest.get("user_data_file_count") or 0),
+            "warnings": inspect_warnings,
             "manifest": manifest,
         }
     finally:

@@ -48,6 +48,91 @@ _FONT_FILE_SUFFIXES: frozenset[str] = frozenset({".ttf", ".otf", ".ttc", ".otc"}
 _SCREEN_RES_RE = re.compile(r"^(\d{3,4})\s*[xX×*,]\s*(\d{3,4})$")
 _WINDOW_SIZE_RE = re.compile(r"^(\d{3,5})\s*[,xX×*]\s*(\d{3,5})$")
 
+GENERIC_FONT_SCRIPT_KEYS: tuple[str, ...] = ("Zyyy", "Hans", "Hant", "Jpan", "Kore")
+
+# Locked Chromium generic CSS font family mappings per spoofed target platform.
+# Every family is present in patch 008's platform core allowlist and intentionally
+# NEVER maps `sansserif` to "Arial" so canvas.measureText("'Arial', sans-serif")
+# vs "sans-serif" never collapses Arial detection on different host locales.
+PLATFORM_GENERIC_FONTS: dict[str, dict[str, str]] = {
+    "windows": {
+        "standard": "Times New Roman",
+        "sansserif": "Segoe UI",
+        "serif": "Times New Roman",
+        "fixed": "Consolas",
+    },
+    "macos": {
+        "standard": "Times",
+        "sansserif": "Helvetica Neue",
+        "serif": "Times",
+        "fixed": "Menlo",
+    },
+    "linux": {
+        "standard": "DejaVu Serif",
+        "sansserif": "DejaVu Sans",
+        "serif": "DejaVu Serif",
+        "fixed": "DejaVu Sans Mono",
+    },
+}
+
+STRICT_SOFTWARE_RASTER_FLAGS: tuple[str, ...] = (
+    "--use-gl=angle",
+    "--use-angle=swiftshader",
+    "--enable-unsafe-swiftshader",
+    "--disable-accelerated-2d-canvas",
+)
+
+
+def default_generic_fonts_for_platform(platform: str | None) -> dict[str, dict[str, str]]:
+    """Return nested ``webkit.webprefs.fonts`` dict locked for target ``platform``."""
+    plat = str(platform or "windows").strip().lower()
+    if plat not in PLATFORM_GENERIC_FONTS:
+        plat = "windows"
+    families = PLATFORM_GENERIC_FONTS[plat]
+    return {
+        generic_key: {script_key: family_name for script_key in GENERIC_FONT_SCRIPT_KEYS}
+        for generic_key, family_name in families.items()
+    }
+
+
+def _parse_bool_flag(raw: Any, *, default: bool = False) -> bool:
+    """Parse profile boolean flags consistently from bool/int/string values."""
+    if raw is None:
+        return default
+    if isinstance(raw, bool):
+        return raw
+    if isinstance(raw, int):
+        return raw != 0
+    if isinstance(raw, str):
+        stripped = raw.strip().lower()
+        if not stripped:
+            return default
+        if stripped in ("0", "false", "no", "off"):
+            return False
+        if stripped in ("1", "true", "yes", "on"):
+            return True
+    return bool(raw)
+
+
+def get_strict_software_raster_flags(
+    enabled: Any,
+    *,
+    host_platform: str | None = None,
+) -> list[str]:
+    """Return deterministic software-rasterization flags for cross-GPU pixel parity.
+
+    When enabled on Windows or Linux hosts, forces ANGLE SwiftShader + unaccelerated
+    2D Canvas so machines with different physical GPUs (NVIDIA / AMD / Intel) render
+    identical WebGL ``glimg`` and 2D Canvas pixels while patch 011 continues spoofing
+    WebGL/WebGPU vendor/renderer metadata without triggering any bad-flags banner.
+    """
+    if not _parse_bool_flag(enabled, default=False):
+        return []
+    plat = (host_platform or sys.platform).lower()
+    if plat == "darwin":
+        return []
+    return list(STRICT_SOFTWARE_RASTER_FLAGS)
+
 
 def parse_screen_resolution(raw: Any) -> tuple[int, int] | None:
     """Parse ``screen_resolution`` into ``(width, height)`` or ``None`` for ``'auto'``."""
@@ -394,8 +479,27 @@ def _normalize_lang_parts(raw_lang: str | None) -> tuple[str, str, str]:
     return bcp47, accept_languages, posix_locale
 
 
-def _merge_json_file(path: Path, updates: dict[str, dict[str, Any]]) -> None:
-    """Safely merge nested dict keys into a Chromium JSON pref file atomically."""
+def _deep_merge_dict(target: dict[str, Any], updates: Mapping[str, Any]) -> bool:
+    """Recursively merge ``updates`` into ``target`` without clobbering sibling keys."""
+    changed = False
+    for key, val in updates.items():
+        if isinstance(val, Mapping):
+            cur = target.get(key)
+            if not isinstance(cur, dict):
+                cur = {}
+                target[key] = cur
+                changed = True
+            if _deep_merge_dict(cur, val):
+                changed = True
+        else:
+            if target.get(key) != val:
+                target[key] = val
+                changed = True
+    return changed
+
+
+def _merge_json_file(path: Path, updates: Mapping[str, Any]) -> None:
+    """Safely deep-merge nested dict keys into a Chromium JSON pref file atomically."""
     data: dict[str, Any] = {}
     if path.is_file():
         try:
@@ -405,17 +509,7 @@ def _merge_json_file(path: Path, updates: dict[str, dict[str, Any]]) -> None:
         except (OSError, UnicodeError, json.JSONDecodeError, ValueError):
             # Do not clobber a corrupt/locked file unexpectedly; still write valid prefs if unreadable
             return
-    changed = False
-    for section, kv in updates.items():
-        cur = data.get(section)
-        if not isinstance(cur, dict):
-            cur = {}
-            data[section] = cur
-            changed = True
-        for k, v in kv.items():
-            if cur.get(k) != v:
-                cur[k] = v
-                changed = True
+    changed = _deep_merge_dict(data, updates)
     if not changed and path.is_file():
         return
     path.parent.mkdir(parents=True, exist_ok=True)
@@ -431,16 +525,99 @@ def _merge_json_file(path: Path, updates: dict[str, dict[str, Any]]) -> None:
             pass
 
 
-def _sync_profile_locale_prefs(profile_dir: Path, lang: str) -> None:
-    """Persist target ``Accept-Language`` and ``app_locale`` into Chromium profile prefs.
+def _clamp_saved_window_placement(
+    prefs_path: Path,
+    *,
+    screen_dims: tuple[int, int] | None,
+    platform: str,
+) -> None:
+    """Clamp oversized or maximized ``browser.window_placement`` inside spoofed screen bounds."""
+    if screen_dims is None or not prefs_path.is_file():
+        return
+    try:
+        data = json.loads(prefs_path.read_text(encoding="utf-8-sig"))
+    except (OSError, UnicodeError, json.JSONDecodeError, ValueError):
+        return
+    if not isinstance(data, dict):
+        return
+    browser_sec = data.get("browser")
+    if not isinstance(browser_sec, dict):
+        return
+    placement = browser_sec.get("window_placement")
+    if not isinstance(placement, dict):
+        return
 
-    Essential on macOS where Chromium's ``GetApplicationLocaleInternalMac()`` ignores
-    ``--lang`` and defaults to the host macOS system language (e.g. ``zh-CN``), which
-    otherwise leaks ``Accept-Language: zh-CN`` and ``navigator.languages = ['zh-CN']``.
+    avail_w, avail_h = compute_spoofed_avail_size(screen_dims[0], screen_dims[1], platform)
+    changed = False
+
+    if placement.get("maximized") is True:
+        placement["maximized"] = False
+        changed = True
+
+    try:
+        left = int(placement.get("left", 0))
+        top = int(placement.get("top", 0))
+        right = int(placement.get("right", avail_w))
+        bottom = int(placement.get("bottom", avail_h))
+    except (TypeError, ValueError):
+        left, top, right, bottom = 0, 0, min(1366, avail_w), min(768, avail_h)
+        changed = True
+
+    cur_w = max(320, right - left)
+    cur_h = max(240, bottom - top)
+    new_w = min(cur_w, avail_w)
+    new_h = min(cur_h, avail_h)
+    new_left = max(0, min(left, max(0, avail_w - new_w)))
+    new_top = max(0, min(top, max(0, avail_h - new_h)))
+    new_right = new_left + new_w
+    new_bottom = new_top + new_h
+
+    if (left, top, right, bottom) != (new_left, new_top, new_right, new_bottom):
+        placement["left"] = new_left
+        placement["top"] = new_top
+        placement["right"] = new_right
+        placement["bottom"] = new_bottom
+        changed = True
+
+    if not changed:
+        return
+
+    tmp_path = prefs_path.parent / f".{prefs_path.name}.{os.getpid()}.tmp"
+    try:
+        tmp_path.write_text(json.dumps(data, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
+        os.replace(tmp_path, prefs_path)
+    except OSError:
+        try:
+            if tmp_path.exists():
+                tmp_path.unlink()
+        except OSError:
+            pass
+
+
+def _sync_profile_locale_prefs(
+    profile_dir: Path,
+    lang: str,
+    *,
+    platform: str | None = None,
+    screen_dims: tuple[int, int] | None = None,
+) -> None:
+    """Persist target locale, locked generic font mappings, and window placement bounds.
+
+    1. Writes ``intl.accept_languages`` / ``intl.selected_languages`` / ``app_locale`` so
+       macOS/Windows/Linux hosts never leak host OS language into ``Accept-Language``.
+    2. Locks ``webkit.webprefs.fonts.{standard,sansserif,serif,fixed}`` across
+       ``Zyyy/Hans/Hant/Jpan/Kore`` per target ``platform`` so ``sans-serif`` never
+       resolves to ``Arial`` on different Windows locales (preventing ``Arial`` font-probe
+       loss and ``fontfp`` / ``hwid`` divergence across machines).
+    3. Clamps any previously saved oversized/maximized ``browser.window_placement`` within
+       the spoofed ``availWidth x availHeight`` when ``screen_dims`` is configured.
     """
     bcp47, accept_languages, _ = _normalize_lang_parts(lang)
+    default_platform = "macos" if sys.platform == "darwin" else "windows"
+    eff_platform = str(platform or default_platform).strip().lower() or default_platform
+    prefs_path = profile_dir / "Default" / "Preferences"
     _merge_json_file(
-        profile_dir / "Default" / "Preferences",
+        prefs_path,
         {
             "intl": {
                 "accept_languages": accept_languages,
@@ -449,7 +626,17 @@ def _sync_profile_locale_prefs(profile_dir: Path, lang: str) -> None:
             "spellcheck": {
                 "dictionaries": [bcp47],
             },
+            "webkit": {
+                "webprefs": {
+                    "fonts": default_generic_fonts_for_platform(eff_platform),
+                },
+            },
         },
+    )
+    _clamp_saved_window_placement(
+        prefs_path,
+        screen_dims=screen_dims,
+        platform=eff_platform,
     )
     _merge_json_file(
         profile_dir / "Local State",
@@ -864,7 +1051,12 @@ class BrowserLauncher:
                 ]
             )
         if dpr_str is not None:
-            args.append(f"--fingerprint-device-scale-factor={dpr_str}")
+            args.extend(
+                [
+                    f"--fingerprint-device-scale-factor={dpr_str}",
+                    f"--force-device-scale-factor={dpr_str}",
+                ]
+            )
         if not direct_mode and local_port is not None:
             args.extend(
                 [
@@ -881,6 +1073,11 @@ class BrowserLauncher:
         )
         args.extend(get_os_crypt_launch_flags())
         args.extend(get_linux_gpu_fallback_flags())
+        for sw_flag in get_strict_software_raster_flags(
+            profile.get("strict_software_raster", False)
+        ):
+            if sw_flag not in args:
+                args.append(sw_flag)
 
         raw_color_scheme = str(profile.get("color_scheme") or "auto").strip().lower() or "auto"
         if raw_color_scheme not in ALLOWED_COLOR_SCHEMES:
@@ -1129,7 +1326,18 @@ class BrowserLauncher:
 
             lang = str(profile.get("lang") or "en-US").strip() or "en-US"
             tz = str(profile.get("timezone") or "America/Los_Angeles").strip() or "America/Los_Angeles"
-            _sync_profile_locale_prefs(profile_dir, lang)
+            default_platform = "macos" if sys.platform == "darwin" else "windows"
+            target_platform = (
+                str(profile.get("platform") or default_platform).strip().lower()
+                or default_platform
+            )
+            screen_dims = parse_screen_resolution(profile.get("screen_resolution"))
+            _sync_profile_locale_prefs(
+                profile_dir,
+                lang,
+                platform=target_platform,
+                screen_dims=screen_dims,
+            )
             # Patch 029 provides per-process --lang isolation natively on macOS;
             # avoid mutating the shared org.chromium.Chromium plist domain across
             # concurrent multi-language profiles unless explicitly requested.
@@ -1142,11 +1350,6 @@ class BrowserLauncher:
             if os.name != "nt":
                 popen_kwargs["start_new_session"] = True
                 child_env = _build_child_env(lang, tz, chrome_exe=exe_path)
-                default_platform = "macos" if sys.platform == "darwin" else "windows"
-                target_platform = (
-                    str(profile.get("platform") or default_platform).strip().lower()
-                    or default_platform
-                )
                 font_dirs = collect_platform_font_dirs(
                     self.resolve_fonts_root(), target_platform
                 )

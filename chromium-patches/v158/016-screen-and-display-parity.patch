@@ -234,7 +234,7 @@ diff --git a/third_party/blink/renderer/core/frame/local_dom_window.cc b/third_p
  #include "third_party/blink/renderer/core/frame/external.h"
  #include "third_party/blink/renderer/core/frame/frame_console.h"
  #include "third_party/blink/renderer/core/frame/history.h"
-@@ -1721,6 +1723,16 @@
+@@ -1721,6 +1723,18 @@
      height = static_cast<int>(lroundf(
          height * chrome_client.GetScreenInfo(*frame).text_scale_multiplier));
    }
@@ -244,14 +244,16 @@ diff --git a/third_party/blink/renderer/core/frame/local_dom_window.cc b/third_p
 +                                frame->View()->Size().height(),
 +                                frame->LayoutZoomFactor())
 +                          : 0;
-+    const int max_h =
-+        (min_h <= fp_cfg.avail_height) ? fp_cfg.avail_height : fp_cfg.height;
-+    height = std::max(min_h, std::min(height, max_h));
++    const int clamped_min_h = std::min(min_h, fp_cfg.height);
++    const int max_h = (clamped_min_h <= fp_cfg.avail_height)
++                          ? fp_cfg.avail_height
++                          : fp_cfg.height;
++    height = std::max(clamped_min_h, std::min(height, max_h));
 +  }
    return height;
  }
  
-@@ -1753,6 +1765,14 @@
+@@ -1753,6 +1767,15 @@
      width = static_cast<int>(lroundf(
          width * chrome_client.GetScreenInfo(*frame).text_scale_multiplier));
    }
@@ -261,12 +263,13 @@ diff --git a/third_party/blink/renderer/core/frame/local_dom_window.cc b/third_p
 +                                frame->View()->Size().width(),
 +                                frame->LayoutZoomFactor())
 +                          : 0;
-+    width = std::max(min_w, std::min(width, fp_cfg.width));
++    const int clamped_min_w = std::min(min_w, fp_cfg.width);
++    width = std::max(clamped_min_w, std::min(width, fp_cfg.width));
 +  }
    return width;
  }
  
-@@ -1829,6 +1849,11 @@
+@@ -1829,6 +1852,11 @@
      screenX = static_cast<int>(lroundf(
          screenX * chrome_client.GetScreenInfo(*frame).text_scale_multiplier));
    }
@@ -278,7 +281,7 @@ diff --git a/third_party/blink/renderer/core/frame/local_dom_window.cc b/third_p
    return screenX;
  }
  
-@@ -1854,6 +1879,11 @@
+@@ -1854,6 +1882,11 @@
      screenY = static_cast<int>(lroundf(
          screenY * chrome_client.GetScreenInfo(*frame).text_scale_multiplier));
    }
@@ -290,7 +293,7 @@ diff --git a/third_party/blink/renderer/core/frame/local_dom_window.cc b/third_p
    return screenY;
  }
  
-@@ -1964,7 +1994,8 @@
+@@ -1964,7 +1997,8 @@
      return 0.0;
    }
  
@@ -459,3 +462,179 @@ diff --git a/third_party/blink/renderer/core/loader/frame_fetch_context.cc b/thi
  }
  
  FetchContext* FrameFetchContext::Detach() {
+diff --git a/chrome/browser/ui/views/frame/browser_frame_view.h b/chrome/browser/ui/views/frame/browser_frame_view.h
+--- a/chrome/browser/ui/views/frame/browser_frame_view.h
++++ b/chrome/browser/ui/views/frame/browser_frame_view.h
+@@ -198,6 +198,7 @@
+   virtual void SetFrameBounds(const gfx::Rect& bounds);
+ 
+   // views::FrameView:
++  gfx::Size GetMaximumSize() const override;
+   void Layout(PassKey) override;
+   Views GetChildrenInZOrder() override;
+ 
+diff --git a/chrome/browser/ui/views/frame/browser_frame_view.cc b/chrome/browser/ui/views/frame/browser_frame_view.cc
+--- a/chrome/browser/ui/views/frame/browser_frame_view.cc
++++ b/chrome/browser/ui/views/frame/browser_frame_view.cc
+@@ -4,10 +4,16 @@
+ 
+ #include "chrome/browser/ui/views/frame/browser_frame_view.h"
+ 
++#include <algorithm>
++#include <string>
+ #include <string_view>
++#include <vector>
+ 
+ #include "base/command_line.h"
+ #include "base/memory/raw_ref.h"
++#include "base/strings/string_number_conversions.h"
++#include "base/strings/string_split.h"
++#include "base/strings/string_util.h"
+ #include "build/build_config.h"
+ #include "build/buildflag.h"
+ #include "chrome/browser/themes/custom_theme_supplier.h"
+@@ -365,6 +371,98 @@
+              : gfx::ImageSkia();
+ }
+ 
++namespace {
++
++struct SpoofedWindowBoundsLimit {
++  bool active = false;
++  int width = 0;
++  int height = 0;
++  int avail_width = 0;
++  int avail_height = 0;
++};
++
++const SpoofedWindowBoundsLimit& GetSpoofedWindowBoundsLimit() {
++  static const SpoofedWindowBoundsLimit kLimit = []() {
++    SpoofedWindowBoundsLimit cfg;
++    const base::CommandLine* cmd = base::CommandLine::ForCurrentProcess();
++    if (!cmd || !cmd->HasSwitch("fingerprint")) {
++      return cfg;
++    }
++    if (cmd->HasSwitch("disable-spoofing")) {
++      const std::string disabled =
++          base::ToLowerASCII(cmd->GetSwitchValueASCII("disable-spoofing"));
++      const std::vector<std::string_view> tokens = base::SplitStringPiece(
++          disabled, ",", base::TRIM_WHITESPACE, base::SPLIT_WANT_NONEMPTY);
++      for (std::string_view token : tokens) {
++        if (token == "screen") {
++          return cfg;
++        }
++      }
++    }
++    if (!cmd->HasSwitch("fingerprint-screen-width") ||
++        !cmd->HasSwitch("fingerprint-screen-height")) {
++      return cfg;
++    }
++    int w = 0;
++    int h = 0;
++    const bool w_ok = base::StringToInt(
++        base::TrimWhitespaceASCII(
++            cmd->GetSwitchValueASCII("fingerprint-screen-width"),
++            base::TRIM_ALL),
++        &w);
++    const bool h_ok = base::StringToInt(
++        base::TrimWhitespaceASCII(
++            cmd->GetSwitchValueASCII("fingerprint-screen-height"),
++            base::TRIM_ALL),
++        &h);
++    if (!w_ok || !h_ok || w < 800 || w > 7680 || h < 600 || h > 4320) {
++      return cfg;
++    }
++#if BUILDFLAG(IS_MAC)
++    std::string platform = "macos";
++#elif BUILDFLAG(IS_LINUX)
++    std::string platform = "linux";
++#else
++    std::string platform = "windows";
++#endif
++    if (cmd->HasSwitch("fingerprint-platform")) {
++      const std::string override_plat = base::ToLowerASCII(
++          base::TrimWhitespaceASCII(
++              cmd->GetSwitchValueASCII("fingerprint-platform"),
++              base::TRIM_ALL));
++      if (!override_plat.empty()) {
++        platform = override_plat;
++      }
++    }
++    cfg.active = true;
++    cfg.width = w;
++    cfg.height = h;
++    cfg.avail_width = w;
++    if (platform == "macos") {
++      cfg.avail_height = std::max(400, h - 25 - 64);
++    } else if (platform == "linux") {
++      cfg.avail_height = std::max(400, h - 27);
++    } else {
++      cfg.avail_height = std::max(400, h - 48);
++    }
++    return cfg;
++  }();
++  return kLimit;
++}
++
++}  // namespace
++
++gfx::Size BrowserFrameView::GetMaximumSize() const {
++  const auto& limit = GetSpoofedWindowBoundsLimit();
++  if (limit.active) {
++    if (browser_widget_ && browser_widget_->IsFullscreen()) {
++      return gfx::Size(limit.width, limit.height);
++    }
++    return gfx::Size(limit.avail_width, limit.avail_height);
++  }
++  return FrameView::GetMaximumSize();
++}
++
+ void BrowserFrameView::Layout(PassKey p) {
+   LayoutSuperclass<FrameView>(this);
+   // If the show browser frame view is present, make it fills this entire frame.
+diff --git a/ui/views/widget/widget.cc b/ui/views/widget/widget.cc
+--- a/ui/views/widget/widget.cc
++++ b/ui/views/widget/widget.cc
+@@ -3005,6 +3005,16 @@
+     return false;
+   }
+ 
++  gfx::Size maximum_size = GetMaximumSize();
++  // Ensure restored bounds never exceed explicit window max constraints
++  // (e.g. spoofed screen availWidth x availHeight on high-res host displays).
++  if (maximum_size.width() > 0 && bounds->width() > maximum_size.width()) {
++    bounds->set_width(maximum_size.width());
++  }
++  if (maximum_size.height() > 0 && bounds->height() > maximum_size.height()) {
++    bounds->set_height(maximum_size.height());
++  }
++
+   gfx::Size minimum_size = GetMinimumSize();
+   // Make sure the bounds are at least the minimum size.
+   if (bounds->width() < minimum_size.width()) {
+diff --git a/ui/views/win/hwnd_message_handler.cc b/ui/views/win/hwnd_message_handler.cc
+--- a/ui/views/win/hwnd_message_handler.cc
++++ b/ui/views/win/hwnd_message_handler.cc
+@@ -2176,8 +2176,20 @@
+     if (!max_window_size.height()) {
+       max_window_size.set_height(::GetSystemMetrics(SM_CYMAXTRACK));
+     }
+-    minmax_info->ptMaxTrackSize.x = max_window_size.width();
+-    minmax_info->ptMaxTrackSize.y = max_window_size.height();
++    const LONG max_frame_x =
++        minmax_info->ptMaxPosition.x < 0 ? -2 * minmax_info->ptMaxPosition.x : 0;
++    const LONG max_frame_y =
++        minmax_info->ptMaxPosition.y < 0 ? -2 * minmax_info->ptMaxPosition.y : 0;
++    const LONG capped_w = max_window_size.width() + max_frame_x;
++    const LONG capped_h = max_window_size.height() + max_frame_y;
++    minmax_info->ptMaxTrackSize.x = capped_w;
++    minmax_info->ptMaxTrackSize.y = capped_h;
++    if (minmax_info->ptMaxSize.x > capped_w) {
++      minmax_info->ptMaxSize.x = capped_w;
++    }
++    if (minmax_info->ptMaxSize.y > capped_h) {
++      minmax_info->ptMaxSize.y = capped_h;
++    }
+   }
+   SetMsgHandled(FALSE);
+ }

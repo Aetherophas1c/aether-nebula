@@ -430,7 +430,15 @@ MCP_TOOLS: list[dict[str, Any]] = [
                     "enum": ["auto", "light", "dark"],
                     "description": "Preferred CSS color scheme.",
                 },
-                "refresh_rate": {"type": "integer", "minimum": 1, "description": "Spoofed display refresh rate (Hz)."},
+                "refresh_rate": {"type": "integer", "minimum": 1, "description": "Spoofed display refresh rate (Hz). Defaults to 60."},
+                "disable_canvas_audio_noise": {
+                    "type": "boolean",
+                    "description": "Disable Canvas/Audio noise (pure compatibility mode; keeps 48 kHz sample rate parity).",
+                },
+                "strict_software_raster": {
+                    "type": "boolean",
+                    "description": "Enable strict cross-machine software rasterization (SwiftShader ANGLE + unaccelerated 2D canvas) on Windows/Linux for identical canvas/WebGL pixels across different GPUs.",
+                },
                 "window_size": {"type": "string", "description": "Initial browser window size (e.g. '1280,860')."},
                 "notes": {"type": "string", "description": "Optional notes for the profile."},
             },
@@ -2026,6 +2034,8 @@ class NebulaMCPServer:
                 "device_scale_factor",
                 "color_scheme",
                 "refresh_rate",
+                "disable_canvas_audio_noise",
+                "strict_software_raster",
                 "window_size",
                 "notes",
             )

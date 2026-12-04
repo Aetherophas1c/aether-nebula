@@ -1,15 +1,19 @@
 diff --git a/third_party/blink/renderer/modules/webaudio/audio_context.cc b/third_party/blink/renderer/modules/webaudio/audio_context.cc
 --- a/third_party/blink/renderer/modules/webaudio/audio_context.cc
 +++ b/third_party/blink/renderer/modules/webaudio/audio_context.cc
-@@ -7,13 +7,16 @@
+@@ -6,14 +6,20 @@
+ 
  #include <algorithm>
  #include <atomic>
++#include <string_view>
++#include <vector>
  
 +#include "base/command_line.h"
  #include "base/functional/callback_helpers.h"
  #include "base/metrics/histogram_functions.h"
  #include "base/metrics/histogram_macros.h"
  #include "base/strings/strcat.h"
++#include "base/strings/string_split.h"
 +#include "base/strings/string_util.h"
  #include "base/strings/to_string.h"
  #include "base/trace_event/trace_event.h"
@@ -18,7 +22,7 @@ diff --git a/third_party/blink/renderer/modules/webaudio/audio_context.cc b/thir
  #include "media/audio/audio_device_description.h"
  #include "media/base/output_device_info.h"
  #include "services/metrics/public/cpp/ukm_builders.h"
-@@ -460,6 +463,27 @@
+@@ -460,6 +466,31 @@
    std::optional<float> sample_rate;
    if (context_options->hasSampleRate()) {
      sample_rate = context_options->sampleRate();
@@ -31,8 +35,12 @@ diff --git a/third_party/blink/renderer/modules/webaudio/audio_context.cc b/thir
 +      if (cmd->HasSwitch(switches::kDisableSpoofing)) {
 +        const std::string disabled = base::ToLowerASCII(
 +            cmd->GetSwitchValueASCII(switches::kDisableSpoofing));
-+        if (disabled.find("audio") != std::string::npos) {
-+          return false;
++        const std::vector<std::string_view> tokens = base::SplitStringPiece(
++            disabled, ",", base::TRIM_WHITESPACE, base::SPLIT_WANT_NONEMPTY);
++        for (std::string_view token : tokens) {
++          if (token == "audio_samplerate") {
++            return false;
++          }
 +        }
 +      }
 +      return true;

@@ -201,7 +201,7 @@ except ImportError:  # Support running as `python PrivateBrowserManager/main.py`
         is_port_available,
     )
 
-APP_VERSION = "1.4.0"
+APP_VERSION = "1.4.1"
 CLIPBOARD_LARGE_WARNING_CHARS = 16384
 
 
@@ -2356,6 +2356,7 @@ class ManagerAPI:
                     "color_scheme": default_scheme,
                     "refresh_rate": 60,
                     "disable_canvas_audio_noise": 0,
+                    "strict_software_raster": 0,
                 }
             )
             self._annotate_profile(profile, {})
@@ -3109,10 +3110,16 @@ class ManagerAPI:
                     data["device_scale_factor"] = default_dpr_for_platform(target_plat)
                 if data.get("color_scheme") in (None, ""):
                     data["color_scheme"] = detect_host_color_scheme()
+                if "refresh_rate" not in data:
+                    data["refresh_rate"] = 60
 
                 _validate_profile_hardware_fields(data)
                 data["disable_canvas_audio_noise"] = _normalize_bool_int(
                     data.get("disable_canvas_audio_noise"),
+                    default=0,
+                )
+                data["strict_software_raster"] = _normalize_bool_int(
+                    data.get("strict_software_raster"),
                     default=0,
                 )
 
@@ -3146,7 +3153,12 @@ class ManagerAPI:
                     ):
                         fp_kwargs["show_bookmark_bar"] = bool(fp_cfg["show_bookmark_bar"])
                     fp_stats = generate_browser_footprint(profile_dir, **fp_kwargs)
-                    _sync_profile_locale_prefs(profile_dir, str(created.get("lang") or "en-US"))
+                    _sync_profile_locale_prefs(
+                        profile_dir,
+                        str(created.get("lang") or "en-US"),
+                        platform=str(created.get("platform") or target_plat),
+                        screen_dims=parse_screen_resolution(created.get("screen_resolution")),
+                    )
                     created["footprint"] = fp_stats
 
                 return _ok(created)
@@ -3178,6 +3190,11 @@ class ManagerAPI:
                 if "disable_canvas_audio_noise" in fields:
                     fields["disable_canvas_audio_noise"] = _normalize_bool_int(
                         fields["disable_canvas_audio_noise"],
+                        default=0,
+                    )
+                if "strict_software_raster" in fields:
+                    fields["strict_software_raster"] = _normalize_bool_int(
+                        fields["strict_software_raster"],
                         default=0,
                     )
                 new_node_id = (
@@ -4321,9 +4338,21 @@ class ManagerAPI:
             out_path = Path(raw_out).expanduser().resolve()
 
         warnings: list[str] = []
+        if profile.get("refresh_rate") in (None, ""):
+            warnings.append(
+                "该环境未设置固定刷新率 (refresh_rate)，跨机迁移到高刷屏时可能出现帧率差异，建议在环境设置中固定为 60 Hz"
+            )
         effective_chrome: Path | None = chrome_bin if chrome_ready else None
         if include_cookies and not chrome_ready and profile_dir.is_dir():
             warnings.append("未找到 Chromium 内核，已跳过跨平台 Cookie CDP 导出（其余配置与目录已正常打包）")
+
+        if include_user_data and (profile_dir / "Default" / "Preferences").is_file():
+            _sync_profile_locale_prefs(
+                profile_dir,
+                str(profile.get("lang") or "en-US"),
+                platform=str(profile.get("platform") or get_host_os()),
+                screen_dims=parse_screen_resolution(profile.get("screen_resolution")),
+            )
 
         try:
             res = export_profile_bundle(
@@ -4697,8 +4726,15 @@ class ManagerAPI:
                     "disable_canvas_audio_noise": _normalize_bool_int(
                         src_profile.get("disable_canvas_audio_noise"), default=0
                     ),
+                    "strict_software_raster": _normalize_bool_int(
+                        src_profile.get("strict_software_raster"), default=0
+                    ),
                     "notes": prof_notes,
                 }
+                if create_data.get("refresh_rate") in (None, ""):
+                    warnings.append(
+                        "导入的旧环境未配置刷新率 (refresh_rate)，建议编辑环境设置为 60 Hz 以确保跨高刷屏一致性"
+                    )
                 _validate_profile_hardware_fields(create_data)
                 created = self._db.create_profile(create_data)
                 vault_root = Path(str(self._config["vault_root"])).resolve()
@@ -4736,7 +4772,12 @@ class ManagerAPI:
                     )
                 else:
                     warnings.append("未找到 Chromium 内核，已跳过剪贴板 Cookie 注入")
-            _sync_profile_locale_prefs(target_profile_dir, str(created.get("lang") or "en-US"))
+            _sync_profile_locale_prefs(
+                target_profile_dir,
+                str(created.get("lang") or "en-US"),
+                platform=str(created.get("platform") or get_host_os()),
+                screen_dims=parse_screen_resolution(created.get("screen_resolution")),
+            )
         except (ProfileTransferError, OSError) as exc:
             warnings.append(f"环境配置已导入，但数据/Cookie 还原部分异常: {exc}")
 
@@ -4822,7 +4863,12 @@ class ManagerAPI:
             ):
                 fp_kwargs["show_bookmark_bar"] = bool(opts["show_bookmark_bar"])
             stats = generate_browser_footprint(profile_dir, **fp_kwargs)
-            _sync_profile_locale_prefs(profile_dir, str(profile.get("lang") or "en-US"))
+            _sync_profile_locale_prefs(
+                profile_dir,
+                str(profile.get("lang") or "en-US"),
+                platform=str(profile.get("platform") or get_host_os()),
+                screen_dims=parse_screen_resolution(profile.get("screen_resolution")),
+            )
             return _ok(
                 {
                     "profile_id": pid_num,
@@ -5607,6 +5653,7 @@ class ManagerAPI:
             "refresh_rate": profile.get("refresh_rate"),
             "fingerprint_seed": profile.get("fingerprint_seed"),
             "disable_canvas_audio_noise": profile.get("disable_canvas_audio_noise"),
+            "strict_software_raster": profile.get("strict_software_raster"),
             "updated_at": profile.get("updated_at"),
         }
         user_data_sig: list[tuple[str, int, int]] = []
@@ -5858,6 +5905,13 @@ class ManagerAPI:
 
         tmp_dir = Path(tempfile.mkdtemp(prefix="nebula_cloud_push_"))
         try:
+            if bool(opts.get("include_user_data", True)) and (profile_dir / "Default" / "Preferences").is_file():
+                _sync_profile_locale_prefs(
+                    profile_dir,
+                    str(prof.get("lang") or "en-US"),
+                    platform=str(prof.get("platform") or get_host_os()),
+                    screen_dims=parse_screen_resolution(prof.get("screen_resolution")),
+                )
             tmp_bundle = tmp_dir / f"{code}.nebula"
             export_profile_bundle(
                 prof,
@@ -6106,6 +6160,9 @@ class ManagerAPI:
                     "disable_canvas_audio_noise": _normalize_bool_int(
                         src_profile.get("disable_canvas_audio_noise"), default=0
                     ),
+                    "strict_software_raster": _normalize_bool_int(
+                        src_profile.get("strict_software_raster"), default=0
+                    ),
                 }
                 _validate_profile_hardware_fields(update_fields)
                 updated_prof = self._db.update_profile(pid, update_fields)
@@ -6125,7 +6182,12 @@ class ManagerAPI:
             )
             if ext_res.get("cookies_skipped_reason"):
                 warnings.append(str(ext_res["cookies_skipped_reason"]))
-            _sync_profile_locale_prefs(target_profile_dir, str(updated_prof.get("lang") or "en-US"))
+            _sync_profile_locale_prefs(
+                target_profile_dir,
+                str(updated_prof.get("lang") or "en-US"),
+                platform=str(updated_prof.get("platform") or get_host_os()),
+                screen_dims=parse_screen_resolution(updated_prof.get("screen_resolution")),
+            )
 
             with self._lock:
                 if self._db is not None and self._xray is not None:

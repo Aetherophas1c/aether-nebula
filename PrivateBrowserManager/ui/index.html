@@ -361,7 +361,7 @@
         </div>
         <div class="flex-row" style="gap: 8px; justify-content: center;">
           <h2 class="remote-lock-title">Aether Nebula 远程管理控制台</h2>
-          <span class="version-pill" x-text="'v' + (systemStatus.app_version || '1.4.0')"></span>
+          <span class="version-pill" x-text="'v' + (systemStatus.app_version || '1.4.1')"></span>
         </div>
         <p class="remote-lock-sub">
           当前通过内置 Web 控制台远程接入。验证通过后将签发受保护的 <span class="mono">HttpOnly; SameSite=Strict</span> 会话 Cookie，所有远程 RPC 调用均受白名单与权限边界保护。
@@ -418,7 +418,7 @@
                     class="version-pill version-pill-btn"
                     @click="openUpdaterModal()"
                     :title="hasVisibleAppUpdate() ? ('发现新版本 v' + updateInfo.latest_version + '，点击查看更新') : '点击检查应用更新'">
-              <span x-text="'v' + (systemStatus.app_version || '1.4.0')"></span>
+              <span x-text="'v' + (systemStatus.app_version || '1.4.1')"></span>
               <span class="status-dot green pulse" x-show="hasVisibleAppUpdate()" x-cloak></span>
             </button>
           </div>
@@ -1117,6 +1117,9 @@
                               x-text="p.screen_resolution"></span>
                         <span class="badge badge-slate mono" x-text="p.window_size || '1366,768'"></span>
                         <span class="badge badge-slate mono" x-show="p.refresh_rate" x-text="p.refresh_rate + 'Hz'"></span>
+                        <span class="badge badge-sky"
+                              x-show="p.strict_software_raster"
+                              title="已开启跨机严格同像素模式：Windows/Linux 使用 SwiftShader ANGLE + 软件 2D Canvas 抹平不同显卡像素差异">同像素</span>
                         <span class="badge"
                               :class="isPureMode(p) ? 'badge-amber' : 'badge-emerald'"
                               :title="isPureMode(p) ? '兼容排障模式（直出）：已禁用 Canvas / Audio 智能扰动' : '026 防篡改智能扰动已启用：各环境独立 Canvas / WebGL / Audio 指纹且通过防篡改检测'"
@@ -1553,6 +1556,18 @@
                   </div>
                 </div>
 
+                <div class="col-span-3 field-hint-bar"
+                     x-show="!String(profileForm.refresh_rate || '').trim()"
+                     style="border-color: rgba(217, 119, 6, 0.35); background: rgba(217, 119, 6, 0.08);">
+                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" style="flex-shrink: 0; color: #d97706;">
+                    <path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"></path>
+                    <line x1="12" y1="9" x2="12" y2="13"></line>
+                    <line x1="12" y1="17" x2="12.01" y2="17"></line>
+                  </svg>
+                  <span style="flex: 1;">当前刷新率为空（跟随宿主机）。跨高刷屏迁移时建议固定为 <strong>60 Hz</strong>，避免不同显示器刷新率导致帧率指纹分叉。</span>
+                  <button type="button" class="chip active" style="margin: 0; flex-shrink: 0;" @click="profileForm.refresh_rate = '60'">一键设为 60 Hz</button>
+                </div>
+
                 <div class="col-span-3 field-hint-bar">
                   <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" style="flex-shrink: 0;">
                     <circle cx="12" cy="12" r="10"></circle>
@@ -1638,6 +1653,28 @@
               </div>
               <label class="seq-switch" aria-label="禁用 Canvas / Audio 智能扰动">
                 <input type="checkbox" x-model="profileForm.disable_canvas_audio_noise">
+                <span class="seq-switch-track"></span>
+              </label>
+            </div>
+
+            <div class="seq-row">
+              <div class="seq-row-main">
+                <span class="seq-row-icon" :class="profileForm.strict_software_raster ? 'tone-accent' : 'tone-info'" aria-hidden="true">
+                  <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+                    <rect x="3" y="3" width="18" height="18" rx="2"></rect>
+                    <path d="M9 3v18"></path>
+                    <path d="M15 3v18"></path>
+                    <path d="M3 9h18"></path>
+                    <path d="M3 15h18"></path>
+                  </svg>
+                </span>
+                <div class="seq-row-text">
+                  <div class="seq-row-title">跨机严格同像素模式（抹平不同物理显卡差异）</div>
+                  <div class="seq-row-desc">默认关闭：保留物理显卡硬件加速流畅体验。开启后在 Windows / Linux 上启用 SwiftShader ANGLE 与纯软件 2D Canvas 光栅化（仍正常伪装 GPU / WebGL / WebGPU），使不同品牌显卡（NVIDIA / AMD / Intel）跑出完全一致的 canvas 与 glimg 像素指纹。</div>
+                </div>
+              </div>
+              <label class="seq-switch" aria-label="跨机严格同像素模式">
+                <input type="checkbox" x-model="profileForm.strict_software_raster">
                 <span class="seq-switch-track"></span>
               </label>
             </div>
@@ -4414,7 +4451,7 @@
       <div class="modal-header">
         <div class="flex-row" style="gap: 8px; flex-wrap: wrap;">
           <div class="modal-title">应用版本与自动更新</div>
-          <span class="badge badge-slate mono" x-text="'当前 v' + (updaterConfig.current_version || systemStatus.app_version || '1.4.0')"></span>
+          <span class="badge badge-slate mono" x-text="'当前 v' + (updaterConfig.current_version || systemStatus.app_version || '1.4.1')"></span>
           <span class="badge badge-sky mono" x-text="(updaterConfig.host_os || systemStatus.host_os || 'windows') + ' / ' + (updaterConfig.arch || 'x64')"></span>
         </div>
         <button type="button" class="modal-close" aria-label="关闭对话框" @click="closeUpdaterModal()" :disabled="updaterApplying">&times;</button>
@@ -4434,7 +4471,7 @@
                 <span class="badge badge-slate" style="margin-left: 6px;" x-show="updateInfo.ignored">已忽略</span>
               </div>
               <div class="font-semibold" x-show="updateInfo && !updateInfo.has_update">
-                当前已是最新版本（<span class="mono" x-text="'v' + (updateInfo.latest_version || updaterConfig.current_version || '1.4.0')"></span>）
+                当前已是最新版本（<span class="mono" x-text="'v' + (updateInfo.latest_version || updaterConfig.current_version || '1.4.1')"></span>）
               </div>
               <div class="text-xs" style="margin-top: 3px; opacity: 0.9;" x-show="updateInfo && updateInfo.published_at" x-text="'发布时间：' + formatShortTime(updateInfo.published_at) + (updateInfo.release_name ? (' · ' + updateInfo.release_name) : '')"></div>
             </div>
@@ -5269,7 +5306,7 @@
 
         // System status normalized state
         systemStatus: {
-          app_version: '1.4.0',
+          app_version: '1.4.1',
           host_os: 'windows',
           default_vault_root: 'Z:/',
           subscription_count: 0,
@@ -5573,7 +5610,7 @@
 
         // Module 4: GitHub Releases Auto-Updater
         updaterConfig: {
-          current_version: '1.4.0',
+          current_version: '1.4.1',
           host_os: 'windows',
           arch: 'x64',
           auto_check_on_startup: true,
@@ -5686,6 +5723,7 @@
           color_scheme: 'light',
           refresh_rate: '60',
           disable_canvas_audio_noise: false,
+          strict_software_raster: false,
           auto_footprint: false,
           footprint_style: 'general',
           footprint_intensity: 'standard',
@@ -6167,7 +6205,7 @@
           const hostOs = raw.host_os || 'windows';
           const defaultVault = raw.default_vault_root || (hostOs === 'macos' ? '/Volumes/NebulaVault' : 'Z:/');
           return {
-            app_version: raw.app_version || '1.4.0',
+            app_version: raw.app_version || '1.4.1',
             host_os: hostOs,
             default_vault_root: defaultVault,
             subscription_count: Number(raw.subscription_count || 0),
@@ -7934,6 +7972,7 @@
             color_scheme: defaultScheme,
             refresh_rate: '60',
             disable_canvas_audio_noise: false,
+            strict_software_raster: false,
             auto_footprint: false,
             footprint_style: 'general',
             footprint_intensity: 'standard',
@@ -7973,6 +8012,7 @@
             color_scheme: (p.color_scheme || 'auto').toLowerCase(),
             refresh_rate: p.refresh_rate ? String(p.refresh_rate) : '',
             disable_canvas_audio_noise: Boolean(p.disable_canvas_audio_noise),
+            strict_software_raster: Boolean(p.strict_software_raster),
             auto_footprint: false,
             footprint_style: 'general',
             footprint_intensity: 'standard',
@@ -8034,6 +8074,7 @@
             color_scheme: (this.profileForm.color_scheme || 'auto').toLowerCase(),
             refresh_rate: refreshRate,
             disable_canvas_audio_noise: Boolean(this.profileForm.disable_canvas_audio_noise),
+            strict_software_raster: Boolean(this.profileForm.strict_software_raster),
             notes: this.profileForm.notes.trim()
           };
 
@@ -10010,7 +10051,7 @@
         applyUpdaterConfig(cfg) {
           const c = cfg || {};
           this.updaterConfig = {
-            current_version: String(c.current_version || this.systemStatus.app_version || '1.4.0'),
+            current_version: String(c.current_version || this.systemStatus.app_version || '1.4.1'),
             host_os: String(c.host_os || this.systemStatus.host_os || 'windows'),
             arch: String(c.arch || 'x64'),
             auto_check_on_startup: c.auto_check_on_startup !== false,

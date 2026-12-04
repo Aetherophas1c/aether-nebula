@@ -81,6 +81,7 @@ _PROFILE_COLUMNS: tuple[str, ...] = (
     "color_scheme",
     "refresh_rate",
     "disable_canvas_audio_noise",
+    "strict_software_raster",
     "notes",
     "last_opened_at",
 )
@@ -378,6 +379,7 @@ class VaultDB:
                         color_scheme TEXT DEFAULT 'auto',
                         refresh_rate INTEGER DEFAULT NULL,
                         disable_canvas_audio_noise INTEGER NOT NULL DEFAULT 0,
+                        strict_software_raster INTEGER NOT NULL DEFAULT 0,
                         notes TEXT DEFAULT '',
                         last_opened_at DATETIME,
                         created_at DATETIME DEFAULT CURRENT_TIMESTAMP
@@ -406,6 +408,11 @@ class VaultDB:
                 self._ensure_column(
                     "profiles",
                     "disable_canvas_audio_noise",
+                    "INTEGER NOT NULL DEFAULT 0",
+                )
+                self._ensure_column(
+                    "profiles",
+                    "strict_software_raster",
                     "INTEGER NOT NULL DEFAULT 0",
                 )
                 self._ensure_column("nodes", "network", "TEXT DEFAULT 'tcp'")
@@ -1679,6 +1686,10 @@ class VaultDB:
                 payload.get("disable_canvas_audio_noise"),
                 default=0,
             )
+            payload["strict_software_raster"] = _normalize_bool_int(
+                payload.get("strict_software_raster"),
+                default=0,
+            )
 
             cols = list(payload.keys())
             placeholders = ", ".join("?" for _ in cols)
@@ -1753,6 +1764,11 @@ class VaultDB:
         if "disable_canvas_audio_noise" in updates:
             updates["disable_canvas_audio_noise"] = _normalize_bool_int(
                 updates["disable_canvas_audio_noise"],
+                default=0,
+            )
+        if "strict_software_raster" in updates:
+            updates["strict_software_raster"] = _normalize_bool_int(
+                updates["strict_software_raster"],
                 default=0,
             )
 

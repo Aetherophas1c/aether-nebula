@@ -1,11 +1,11 @@
-﻿; Aether Nebula 1.4.0 (Aetherophasic) — Windows x64 Distributable Installer (Inno Setup 6)
+﻿; Aether Nebula 1.4.1 (Aetherophasic) — Windows x64 Distributable Installer (Inno Setup 6)
 ; Zero personal data: packages ONLY Nebula.exe, Xray-core,
 ; Mihomo companion core, self-compiled fingerprint-chromium, setup_firewall.ps1,
 ; clean config.local.json template, and official Microsoft Edge WebView2 Bootstrapper.
 ; Community Mods (e.g. ai_login, gpt_reset) are installed on demand via the Mod Store.
 
 #define MyAppName "Aether Nebula"
-#define MyAppVersion "1.4.0"
+#define MyAppVersion "1.4.1"
 #define MyAppPublisher "Aetherophasic"
 #define MyAppExeName "Nebula.exe"
 #ifndef MyAppArch

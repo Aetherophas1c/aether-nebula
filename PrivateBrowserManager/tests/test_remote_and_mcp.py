@@ -103,21 +103,21 @@ def _assert_no_cors(headers: Mapping[str, str]) -> None:
 
 
 def test_version_and_packaging_alignment_v1_4_0() -> None:
-    assert PrivateBrowserManager.__version__ == "1.4.0"
-    assert APP_VERSION == "1.4.0"
+    assert PrivateBrowserManager.__version__ == "1.4.1"
+    assert APP_VERSION == "1.4.1"
     assert PrivateBrowserManager.__version__ == APP_VERSION
 
     iss_text = (REPO_ROOT / "installer" / "Nebula.iss").read_text(encoding="utf-8")
-    assert '#define MyAppVersion "1.4.0"' in iss_text
+    assert '#define MyAppVersion "1.4.1"' in iss_text
 
     ps_installer = (REPO_ROOT / "scripts" / "build_installer.ps1").read_text(encoding="utf-8")
-    assert "Aether-Nebula-Setup-1.4.0" in ps_installer
+    assert "Aether-Nebula-Setup-1.4.1" in ps_installer
 
     linux_sh = (REPO_ROOT / "scripts" / "build_linux_app.sh").read_text(encoding="utf-8")
-    assert "1.4.0" in linux_sh
+    assert "1.4.1" in linux_sh
 
     macos_sh = (REPO_ROOT / "scripts" / "build_macos_app.sh").read_text(encoding="utf-8")
-    assert "1.4.0" in macos_sh
+    assert "1.4.1" in macos_sh
 
     win_exe_ps1 = (REPO_ROOT / "scripts" / "build_exe.ps1").read_text(encoding="utf-8")
 
@@ -639,7 +639,7 @@ def test_mcp_streamable_http_full_lifecycle_tools_resources_and_sse(tmp_path: Pa
             assert init_res["protocolVersion"] == "2025-03-26"
             assert "tools" in init_res["capabilities"]
             assert "resources" in init_res["capabilities"]
-            assert init_res["serverInfo"]["version"] == "1.4.0"
+            assert init_res["serverInfo"]["version"] == "1.4.1"
 
             sess_hdrs = {**auth, "Mcp-Session-Id": session_id}
 
@@ -694,7 +694,7 @@ def test_mcp_streamable_http_full_lifecycle_tools_resources_and_sse(tmp_path: Pa
                 text_body = contents[0]["text"]
                 parsed = json.loads(text_body)
                 if uri == "nebula://status":
-                    assert parsed["app_version"] == "1.4.0"
+                    assert parsed["app_version"] == "1.4.1"
                 elif uri == "nebula://nodes":
                     assert len(parsed) == 1
                     assert "raw_uri" not in parsed[0]
@@ -1527,7 +1527,7 @@ def test_updater_manager_api_config_masking_and_ignore_version(tmp_path: Path) -
         )
         assert save_resp["ok"] is True
         cfg_data = api.get_updater_config()["data"]
-        assert cfg_data["current_version"] == "1.4.0"
+        assert cfg_data["current_version"] == "1.4.1"
         assert cfg_data["has_github_token"] is True
         assert "github_token" not in cfg_data
         assert secret_tok not in json.dumps(cfg_data)
@@ -1537,13 +1537,13 @@ def test_updater_manager_api_config_masking_and_ignore_version(tmp_path: Path) -
         assert upd2["ok"] is True
         assert upd2["data"]["has_github_token"] is True
 
-        # Ignore version 1.4.1 and verify persistence
-        ign_resp = api.ignore_update_version("1.4.1")
+        # Ignore version 1.4.2 and verify persistence
+        ign_resp = api.ignore_update_version("1.4.2")
         assert ign_resp["ok"] is True
-        assert ign_resp["data"]["ignored_version"] == "1.4.1"
-        assert api.get_updater_config()["data"]["ignored_version"] == "1.4.1"
+        assert ign_resp["data"]["ignored_version"] == "1.4.2"
+        assert api.get_updater_config()["data"]["ignored_version"] == "1.4.2"
 
-        # Offline mock GitHub Releases check verifies token header and ignored=True for 1.4.1
+        # Offline mock GitHub Releases check verifies token header and ignored=True for 1.4.2
         seen_auth: list[str] = []
         fake_sha = "a" * 64
 
@@ -1553,25 +1553,25 @@ def test_updater_manager_api_config_masking_and_ignore_version(tmp_path: Path) -
                 return httpx.Response(
                     200,
                     json={
-                        "tag_name": "v1.4.1",
-                        "name": "Aether Nebula v1.4.1",
+                        "tag_name": "v1.4.2",
+                        "name": "Aether Nebula v1.4.2",
                         "draft": False,
                         "prerelease": False,
                         "published_at": "2026-12-03T12:00:00Z",
-                        "html_url": "https://github.com/Aetherophasic/Aether-Nebula/releases/tag/v1.4.1",
+                        "html_url": "https://github.com/Aetherophasic/Aether-Nebula/releases/tag/v1.4.2",
                         "body": "Patch release notes",
                         "assets": [
                             {
-                                "name": "Aether-Nebula-v1.4.1-linux-x64.tar.gz",
+                                "name": "Aether-Nebula-v1.4.2-linux-x64.tar.gz",
                                 "size": 1024,
                                 "digest": f"sha256:{fake_sha}",
-                                "browser_download_url": "https://github.com/Aetherophasic/Aether-Nebula/releases/download/v1.4.1/Aether-Nebula-v1.4.1-linux-x64.tar.gz",
+                                "browser_download_url": "https://github.com/Aetherophasic/Aether-Nebula/releases/download/v1.4.2/Aether-Nebula-v1.4.2-linux-x64.tar.gz",
                             },
                             {
-                                "name": "Aether-Nebula-v1.4.1-linux-arm64.tar.gz",
+                                "name": "Aether-Nebula-v1.4.2-linux-arm64.tar.gz",
                                 "size": 1024,
                                 "digest": f"sha256:{fake_sha}",
-                                "browser_download_url": "https://github.com/Aetherophasic/Aether-Nebula/releases/download/v1.4.1/Aether-Nebula-v1.4.1-linux-arm64.tar.gz",
+                                "browser_download_url": "https://github.com/Aetherophasic/Aether-Nebula/releases/download/v1.4.2/Aether-Nebula-v1.4.2-linux-arm64.tar.gz",
                             },
                         ],
                     },
@@ -1588,7 +1588,7 @@ def test_updater_manager_api_config_masking_and_ignore_version(tmp_path: Path) -
         with patch("PrivateBrowserManager.updater._build_http_client", side_effect=_fake_http_client):
             chk_ignored = api.check_app_update(force=True)
             assert chk_ignored["ok"] is True, chk_ignored
-            assert chk_ignored["data"]["latest_version"] == "1.4.1"
+            assert chk_ignored["data"]["latest_version"] == "1.4.2"
             assert chk_ignored["data"]["has_update"] is True
             assert chk_ignored["data"]["ignored"] is True
             assert seen_auth == [f"Bearer {secret_tok}"]
