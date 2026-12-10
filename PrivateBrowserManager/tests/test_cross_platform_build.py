@@ -3,7 +3,10 @@
 from __future__ import annotations
 
 import json
+import os
 from pathlib import Path
+
+import pytest
 
 from PrivateBrowserManager.api import ManagerAPI, get_default_config
 
@@ -78,22 +81,40 @@ def test_windows_scripts_and_iss_support_x64_and_arm64() -> None:
     assert "ArchitecturesAllowed=x64compatible" in iss
 
 
-def test_v158_patch_stack_001_to_017_complete_and_lf_only() -> None:
-    v158_dir = REPO_ROOT / "chromium-patches" / "v158"
+def _resolve_v158_patch_dir() -> Path | None:
+    env_dir = os.environ.get("AETHER_CORE_PATCHES_DIR", "").strip()
+    candidates = [Path(env_dir)] if env_dir else []
+    candidates.extend([
+        REPO_ROOT.parent / "aether-nebula-core" / "chromium-patches" / "v158",
+        REPO_ROOT / "chromium-patches" / "v158",
+    ])
+    for cand in candidates:
+        if (cand / "series").is_file():
+            return cand
+    return None
+
+
+def test_v158_patch_stack_001_to_019_complete_and_lf_only() -> None:
+    v158_dir = _resolve_v158_patch_dir()
+    if v158_dir is None:
+        pytest.skip("Private v1.5.0 Chromium core patches are closed-source and absent in public checkout")
     series_lines = [
         ln.strip()
         for ln in (v158_dir / "series").read_text(encoding="utf-8").splitlines()
         if ln.strip() and not ln.strip().startswith("#")
     ]
-    assert len(series_lines) == 17
-    for idx in range(1, 18):
+    # Official Chromium v1.5.0 stack: 001..013 + 015..019 (014 removed as no longer needed without ungoogled/inox)
+    expected_indices = [i for i in range(1, 20) if i != 14]
+    assert len(series_lines) == len(expected_indices) == 18
+    assert not list(v158_dir.glob("014-*.patch")), "014-restore-chrome-default-prefs.patch must be removed on official Chromium"
+    for idx in expected_indices:
         prefix = f"{idx:03d}-"
         matches = list(v158_dir.glob(f"{prefix}*.patch"))
         assert len(matches) == 1, f"Expected exactly 1 v158 patch matching {prefix}*.patch"
         assert b"\r\n" not in matches[0].read_bytes(), f"CRLF detected in {matches[0].name}"
         assert matches[0].name in series_lines, f"{matches[0].name} missing from v158/series"
 
-    # Verify key cross-platform parity hardening markers across the v158 patch stack
+    # Verify key cross-platform parity hardening markers across the v158 official patch stack
     p004 = (v158_dir / "004-headless-and-badflags.patch").read_text(encoding="utf-8")
     assert "chrome/browser/ui/startup/bad_flags_prompt.cc" in p004
     assert "kHostResolverRules" in p004
@@ -115,9 +136,13 @@ def test_v158_patch_stack_001_to_017_complete_and_lf_only() -> None:
     assert "kLinuxWebGLConfigs" in p011
     assert "kMacOSX86WebGLConfigs" in p011
 
-    p014 = (v158_dir / "014-restore-chrome-default-prefs.patch").read_text(encoding="utf-8")
-    assert "kIncognitoOnly" in p014
-    assert "kShowBookmarkBar" in p014
+    p018 = (v158_dir / "018-network-information-parity.patch").read_text(encoding="utf-8")
+    assert "network_information.cc" in p018
+    assert "netinfo" in p018
+
+    p019 = (v158_dir / "019-device-battery-and-media-parity.patch").read_text(encoding="utf-8")
+    assert "battery_manager.cc" in p019
+    assert "battery" in p019
 
     p016 = (v158_dir / "016-screen-and-display-parity.patch").read_text(encoding="utf-8")
     assert "third_party/blink/renderer/core/frame/screen.cc" in p016

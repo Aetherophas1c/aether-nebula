@@ -18,11 +18,13 @@ import ctypes
 from datetime import datetime, timezone
 import hashlib
 import inspect
+import ipaddress
 import json
 import locale
 import os
 from pathlib import Path
 import random
+import re
 import secrets
 import shutil
 import sqlite3
@@ -32,7 +34,7 @@ import tempfile
 import threading
 import time
 from typing import Any, Callable, Mapping
-from urllib.parse import urlsplit
+from urllib.parse import quote, urlsplit
 
 import httpx
 
@@ -203,7 +205,7 @@ except ImportError:  # Support running as `python PrivateBrowserManager/main.py`
         is_port_available,
     )
 
-APP_VERSION = "1.4.1"
+APP_VERSION = "1.5.0"
 CLIPBOARD_LARGE_WARNING_CHARS = 16384
 
 
@@ -318,10 +320,18 @@ CLOUDFLARE_META_HEADERS: dict[str, str] = {
 
 DEFAULT_IP_CHECK_URL = CLOUDFLARE_META_URL
 FALLBACK_IP_CHECK_URL = "https://ipwho.is/"
-FALLBACK_IP_API_URL = (
-    "http://ip-api.com/json/"
-    "?fields=status,message,country,countryCode,regionName,city,timezone,query"
+IP_API_ENRICHED_FIELDS = (
+    "status,message,country,countryCode,regionName,city,timezone,"
+    "isp,org,as,hosting,proxy,mobile,query"
 )
+FALLBACK_IP_API_URL = f"http://ip-api.com/json/?fields={IP_API_ENRICHED_FIELDS}"
+IP2LOCATION_IO_URL = "https://api.ip2location.io/"
+IP2LOCATION_DEMO_URL_BASE = "https://www.ip2location.com/demo/"
+PROXY_WARMUP_URL = "https://cp.cloudflare.com/generate_204"
+PROXY_WARMUP_MAX_TIMEOUT: float = 2.5
+IP_QUALITY_SECONDARY_TIMEOUT: float = 5.0
+_ASN_RE = re.compile(r"^(?:AS)?(\d+)\b", re.IGNORECASE)
+_ASN_PREFIX_RE = re.compile(r"^AS\d+\s*", re.IGNORECASE)
 
 
 def get_default_config(platform_name: str | None = None) -> dict[str, Any]:
@@ -969,6 +979,604 @@ def _normalize_bool_int(value: Any, default: int = 0) -> int:
         if stripped in ("1", "true", "yes", "on"):
             return 1
     return 1 if bool(value) else 0
+
+
+def _mask_api_key(raw_key: str | None) -> str:
+    """Mask an API key for UI display (never returns plaintext)."""
+    cleaned = str(raw_key or "").strip()
+    if not cleaned:
+        return ""
+    if len(cleaned) <= 4:
+        return "****"
+    return f"****{cleaned[-4:]}"
+
+
+def _clean_geo_str(value: Any) -> str:
+    if value is None:
+        return ""
+    cleaned = str(value).strip()
+    if not cleaned or cleaned == "-":
+        return ""
+    return cleaned
+
+
+def _normalize_asn(raw: Any) -> str:
+    """Normalize an ASN integer/string (e.g. ``7922`` or ``'AS7922 Comcast'``) to ``'AS7922'``."""
+    if raw is None or isinstance(raw, bool):
+        return ""
+    if isinstance(raw, int):
+        return f"AS{raw}" if raw > 0 else ""
+    cleaned = _clean_geo_str(raw)
+    if not cleaned:
+        return ""
+    match = _ASN_RE.match(cleaned)
+    if not match:
+        return ""
+    num = int(match.group(1))
+    return f"AS{num}" if num > 0 else ""
+
+
+def _strip_asn_prefix(raw: Any) -> str:
+    cleaned = _clean_geo_str(raw)
+    if not cleaned:
+        return ""
+    return _ASN_PREFIX_RE.sub("", cleaned).strip()
+
+
+def _parse_optional_bool(value: Any) -> bool | None:
+    if value is None:
+        return None
+    if isinstance(value, bool):
+        return value
+    if isinstance(value, int):
+        return bool(value)
+    if isinstance(value, str):
+        low = value.strip().lower()
+        if low in ("true", "1", "yes"):
+            return True
+        if low in ("false", "0", "no"):
+            return False
+    return None
+
+
+def _parse_optional_score(value: Any) -> int | None:
+    if value is None or isinstance(value, bool):
+        return None
+    if isinstance(value, (int, float)):
+        return int(round(value))
+    cleaned = _clean_geo_str(value)
+    if not cleaned:
+        return None
+    try:
+        return int(round(float(cleaned)))
+    except ValueError:
+        return None
+
+
+def warmup_profile_proxy(local_port: int, timeout: float = PROXY_WARMUP_MAX_TIMEOUT) -> dict[str, Any]:
+    """Pre-warm a profile's local SOCKS5 proxy tunnel without ever blocking launch or leaking direct IP.
+
+    Routes strictly through ``socks5://127.0.0.1:<local_port>`` with a hard timeout cap <= 2.5s.
+    """
+    try:
+        port_num = int(local_port)
+    except (TypeError, ValueError):
+        return {
+            "warmup_ok": False,
+            "warmup_ms": 0,
+            "proxy": "",
+            "endpoint": PROXY_WARMUP_URL,
+            "error": f"无效的本地代理端口: {local_port!r}",
+        }
+    if not (1 <= port_num <= 65535):
+        return {
+            "warmup_ok": False,
+            "warmup_ms": 0,
+            "proxy": "",
+            "endpoint": PROXY_WARMUP_URL,
+            "error": f"本地代理端口超出范围: {port_num}",
+        }
+
+    try:
+        eff_timeout = float(timeout)
+    except (TypeError, ValueError):
+        eff_timeout = PROXY_WARMUP_MAX_TIMEOUT
+    if eff_timeout <= 0:
+        eff_timeout = PROXY_WARMUP_MAX_TIMEOUT
+    eff_timeout = min(eff_timeout, PROXY_WARMUP_MAX_TIMEOUT)
+
+    proxy_url = f"socks5://127.0.0.1:{port_num}"
+    t0 = time.perf_counter()
+    try:
+        with httpx.Client(
+            proxy=proxy_url,
+            timeout=eff_timeout,
+            follow_redirects=False,
+            trust_env=False,
+        ) as client:
+            resp = client.get(PROXY_WARMUP_URL)
+        elapsed_ms = max(1, int(round((time.perf_counter() - t0) * 1000)))
+        status_code = getattr(resp, "status_code", 204)
+        ok = isinstance(status_code, int) and status_code < 500
+        return {
+            "warmup_ok": ok,
+            "warmup_ms": elapsed_ms,
+            "proxy": proxy_url,
+            "endpoint": PROXY_WARMUP_URL,
+            "error": None if ok else f"HTTP {status_code}",
+        }
+    except Exception as exc:
+        elapsed_ms = max(1, int(round((time.perf_counter() - t0) * 1000)))
+        return {
+            "warmup_ok": False,
+            "warmup_ms": elapsed_ms,
+            "proxy": proxy_url,
+            "endpoint": PROXY_WARMUP_URL,
+            "error": str(exc),
+        }
+
+
+def _parse_cloudflare_meta_dict(payload: Mapping[str, Any] | None) -> dict[str, Any] | None:
+    """Normalize raw or pre-parsed Cloudflare ``/meta`` data."""
+    if not isinstance(payload, Mapping) or not payload:
+        return None
+    ip = _clean_geo_str(payload.get("clientIp") or payload.get("ip"))
+    raw_country = _clean_geo_str(payload.get("country"))
+    country_code = _clean_geo_str(payload.get("country_code")).upper()
+    if not country_code and len(raw_country) == 2:
+        country_code = raw_country.upper()
+    raw_colo = payload.get("colo")
+    cf_colo = _clean_geo_str(payload.get("cf_colo")).upper()
+    if isinstance(raw_colo, Mapping):
+        if not country_code:
+            country_code = _clean_geo_str(raw_colo.get("cca2")).upper()
+        if not cf_colo:
+            cf_colo = _clean_geo_str(raw_colo.get("iata") or raw_colo.get("code")).upper()
+    elif not cf_colo:
+        cf_colo = _clean_geo_str(raw_colo).upper()
+
+    country = COUNTRY_NAME_MAP.get(country_code, raw_country or country_code)
+    region = _clean_geo_str(payload.get("region"))
+    city = _clean_geo_str(payload.get("city"))
+    tz = _clean_geo_str(payload.get("timezone"))
+    if not tz and country_code:
+        tz = resolve_timezone_from_geo(
+            country_code=country_code,
+            region=region,
+            city=city,
+            latitude=payload.get("latitude"),
+            longitude=payload.get("longitude"),
+        )
+    asn = _normalize_asn(payload.get("asn"))
+    as_org = _clean_geo_str(payload.get("asOrganization") or payload.get("as_org"))
+    cf_latency_ms = _parse_optional_score(
+        payload.get("cf_latency_ms")
+        if payload.get("cf_latency_ms") is not None
+        else payload.get("latency_ms")
+    )
+    if not any((ip, country_code, region, city, tz, cf_colo, asn, as_org)):
+        return None
+    return {
+        "ip": ip,
+        "country": country,
+        "country_code": country_code,
+        "region": region,
+        "city": city,
+        "timezone": tz,
+        "cf_colo": cf_colo,
+        "asn": asn,
+        "as_org": as_org,
+        "cf_latency_ms": cf_latency_ms,
+    }
+
+
+def _parse_ip2location_json(payload: Any) -> dict[str, Any] | None:
+    """Normalize an IP2Location.io JSON payload (returns None on errors or unrelated schemas)."""
+    if not isinstance(payload, Mapping) or not payload:
+        return None
+    if "error" in payload:
+        return None
+    # Ignore unrelated schemas when test stubs return Cloudflare / ip-api payloads for every URL
+    if "clientIp" in payload:
+        return None
+    if "status" in payload and "query" in payload:
+        return None
+
+    ip2_keys = (
+        "country_name",
+        "region_name",
+        "city_name",
+        "usage_type",
+        "is_proxy",
+        "proxy_type",
+        "fraud_score",
+        "as",
+        "as_name",
+        "asn",
+        "proxy",
+        "ip",
+        "country_code",
+    )
+    if not any(k in payload for k in ip2_keys):
+        return None
+
+    nested_proxy = payload.get("proxy") if isinstance(payload.get("proxy"), Mapping) else {}
+    ip = _clean_geo_str(payload.get("ip"))
+    country_code = _clean_geo_str(payload.get("country_code")).upper()
+    country = _clean_geo_str(payload.get("country_name") or payload.get("country"))
+    if not country and country_code:
+        country = COUNTRY_NAME_MAP.get(country_code, country_code)
+    region = _clean_geo_str(payload.get("region_name") or payload.get("region"))
+    city = _clean_geo_str(payload.get("city_name") or payload.get("city"))
+    asn = _normalize_asn(payload.get("asn"))
+    as_name = _clean_geo_str(payload.get("as_name") or payload.get("as"))
+    is_proxy = _parse_optional_bool(payload.get("is_proxy"))
+    usage_type = _clean_geo_str(
+        payload.get("usage_type") or nested_proxy.get("usage_type")
+    ).upper()
+    proxy_type = _clean_geo_str(
+        payload.get("proxy_type") or nested_proxy.get("proxy_type")
+    ).upper()
+    fraud_score = _parse_optional_score(payload.get("fraud_score"))
+    is_data_center = _parse_optional_bool(
+        payload.get("is_data_center")
+        if "is_data_center" in payload
+        else nested_proxy.get("is_data_center")
+    )
+    is_vpn = _parse_optional_bool(
+        payload.get("is_vpn") if "is_vpn" in payload else nested_proxy.get("is_vpn")
+    )
+    is_tor = _parse_optional_bool(
+        payload.get("is_tor") if "is_tor" in payload else nested_proxy.get("is_tor")
+    )
+    is_residential_proxy = _parse_optional_bool(
+        payload.get("is_residential_proxy")
+        if "is_residential_proxy" in payload
+        else nested_proxy.get("is_residential_proxy")
+    )
+    if is_proxy is None and any(v is True for v in (is_vpn, is_tor, is_residential_proxy)):
+        is_proxy = True
+
+    if not any(
+        (
+            ip,
+            country_code,
+            country,
+            region,
+            city,
+            asn,
+            as_name,
+            usage_type,
+            proxy_type,
+            is_proxy is not None,
+            fraud_score is not None,
+            is_data_center is not None,
+        )
+    ):
+        return None
+
+    return {
+        "ip": ip,
+        "country": country,
+        "country_code": country_code,
+        "region": region,
+        "city": city,
+        "asn": asn,
+        "as_name": as_name,
+        "is_proxy": is_proxy,
+        "usage_type": usage_type,
+        "proxy_type": proxy_type,
+        "fraud_score": fraud_score,
+        "is_data_center": is_data_center,
+        "is_vpn": is_vpn,
+        "is_tor": is_tor,
+        "is_residential_proxy": is_residential_proxy,
+    }
+
+
+def _parse_ipapi_json(payload: Any) -> dict[str, Any] | None:
+    """Normalize an ``ip-api.com`` JSON payload (returns None on errors or unrelated schemas)."""
+    if not isinstance(payload, Mapping) or not payload:
+        return None
+    if "clientIp" in payload:
+        return None
+    if str(payload.get("status") or "").strip().lower() == "fail":
+        return None
+    if "error" in payload and "query" not in payload:
+        return None
+    if ("country_name" in payload or "is_proxy" in payload) and "query" not in payload and "status" not in payload:
+        return None
+
+    ipapi_keys = (
+        "query",
+        "status",
+        "hosting",
+        "proxy",
+        "mobile",
+        "isp",
+        "org",
+        "as",
+        "countryCode",
+        "regionName",
+        "timezone",
+        "ip",
+        "country_code",
+        "asn",
+        "as_org",
+    )
+    if not any(k in payload for k in ipapi_keys):
+        return None
+
+    ip = _clean_geo_str(payload.get("query") or payload.get("ip"))
+    country_code = _clean_geo_str(
+        payload.get("countryCode") or payload.get("country_code")
+    ).upper()
+    country = _clean_geo_str(payload.get("country"))
+    if not country and country_code:
+        country = COUNTRY_NAME_MAP.get(country_code, country_code)
+    region = _clean_geo_str(payload.get("regionName") or payload.get("region"))
+    city = _clean_geo_str(payload.get("city"))
+    tz_raw = payload.get("timezone")
+    tz = _clean_geo_str(tz_raw.get("id") if isinstance(tz_raw, Mapping) else tz_raw)
+    isp = _clean_geo_str(payload.get("isp"))
+    org = _clean_geo_str(payload.get("org"))
+    as_raw = _clean_geo_str(payload.get("as"))
+    asn = _normalize_asn(payload.get("asn") or as_raw)
+    as_org = _clean_geo_str(payload.get("as_org")) or _strip_asn_prefix(as_raw)
+    hosting = _parse_optional_bool(payload.get("hosting"))
+    proxy = _parse_optional_bool(payload.get("proxy"))
+    mobile = _parse_optional_bool(payload.get("mobile"))
+
+    if not any(
+        (
+            ip,
+            country_code,
+            country,
+            region,
+            city,
+            tz,
+            isp,
+            org,
+            asn,
+            as_org,
+            hosting is not None,
+            proxy is not None,
+            mobile is not None,
+        )
+    ):
+        return None
+
+    return {
+        "ip": ip,
+        "country": country,
+        "country_code": country_code,
+        "region": region,
+        "city": city,
+        "timezone": tz,
+        "isp": isp,
+        "org": org,
+        "as_raw": as_raw,
+        "asn": asn,
+        "as_org": as_org,
+        "hosting": hosting,
+        "proxy": proxy,
+        "mobile": mobile,
+    }
+
+
+def evaluate_ip_quality(
+    cf_data: Mapping[str, Any] | None,
+    ip2loc_data: Mapping[str, Any] | None,
+    ipapi_data: Mapping[str, Any] | None,
+    *,
+    profile_timezone: str = "",
+    profile_lang: str = "",
+) -> dict[str, Any]:
+    """Evaluate multi-source exit-IP quality, type, risk level, and timezone/locale alignment.
+
+    Pure helper accepting raw or pre-parsed Cloudflare ``/meta``, IP2Location.io, and
+    ``ip-api.com`` dictionaries.
+    """
+    cf = _parse_cloudflare_meta_dict(cf_data)
+    ip2 = _parse_ip2location_json(ip2loc_data)
+    ipapi = _parse_ipapi_json(ipapi_data)
+
+    sources_used: list[str] = []
+    if cf is not None:
+        sources_used.append("cloudflare")
+    if ip2 is not None:
+        sources_used.append("ip2location")
+    if ipapi is not None:
+        sources_used.append("ip-api")
+
+    ip = (cf or {}).get("ip") or (ipapi or {}).get("ip") or (ip2 or {}).get("ip") or ""
+    country_code = (
+        (cf or {}).get("country_code")
+        or (ip2 or {}).get("country_code")
+        or (ipapi or {}).get("country_code")
+        or ""
+    )
+    country = (
+        (cf or {}).get("country")
+        or (ipapi or {}).get("country")
+        or (ip2 or {}).get("country")
+        or COUNTRY_NAME_MAP.get(country_code, country_code)
+    )
+    region = (
+        (cf or {}).get("region")
+        or (ipapi or {}).get("region")
+        or (ip2 or {}).get("region")
+        or ""
+    )
+    city = (
+        (cf or {}).get("city")
+        or (ipapi or {}).get("city")
+        or (ip2 or {}).get("city")
+        or ""
+    )
+    tz = (cf or {}).get("timezone") or (ipapi or {}).get("timezone") or ""
+    if not tz and country_code:
+        tz = resolve_timezone_from_geo(country_code=country_code, region=region, city=city)
+
+    cf_colo = (cf or {}).get("cf_colo") or ""
+    cf_latency_ms = (cf or {}).get("cf_latency_ms")
+    asn = (cf or {}).get("asn") or (ip2 or {}).get("asn") or (ipapi or {}).get("asn") or ""
+    as_org = (
+        (cf or {}).get("as_org")
+        or (ip2 or {}).get("as_name")
+        or (ipapi or {}).get("as_org")
+        or (ipapi or {}).get("org")
+        or ""
+    )
+    isp = (
+        (ipapi or {}).get("isp")
+        or (cf or {}).get("as_org")
+        or (ip2 or {}).get("as_name")
+        or (ipapi or {}).get("org")
+        or ""
+    )
+    org = (ipapi or {}).get("org") or as_org
+
+    usage_type = (ip2 or {}).get("usage_type") or ""
+    proxy_type = (ip2 or {}).get("proxy_type") or ""
+    fraud_score = (ip2 or {}).get("fraud_score")
+
+    ip2_is_proxy = (ip2 or {}).get("is_proxy")
+    ipapi_proxy = (ipapi or {}).get("proxy")
+    ipapi_hosting = (ipapi or {}).get("hosting")
+    ipapi_mobile = (ipapi or {}).get("mobile")
+    ip2_is_dc = (ip2 or {}).get("is_data_center")
+
+    if ip2_is_proxy is True or ipapi_proxy is True:
+        is_proxy: bool | None = True
+    elif ip2_is_proxy is False or ipapi_proxy is False:
+        is_proxy = False
+    else:
+        is_proxy = None
+
+    if ipapi_hosting is True or usage_type in ("DCH", "CDN", "SES") or ip2_is_dc is True:
+        is_hosting: bool | None = True
+    elif ipapi_hosting is False or (usage_type and usage_type not in ("DCH", "CDN", "SES")):
+        is_hosting = False
+    else:
+        is_hosting = None
+
+    if ipapi_mobile is True or usage_type == "MOB":
+        is_mobile: bool | None = True
+    elif ipapi_mobile is False or (usage_type and usage_type not in ("MOB", "ISP/MOB")):
+        is_mobile = False
+    else:
+        is_mobile = None
+
+    # Determine ip_type in ("residential", "mobile", "commercial", "datacenter", "unknown")
+    if ipapi_mobile is True or usage_type == "MOB":
+        ip_type = "mobile"
+    elif ipapi_hosting is True or usage_type in ("DCH", "CDN", "SES") or ip2_is_dc is True:
+        ip_type = "datacenter"
+    elif usage_type in ("COM", "ORG", "EDU", "GOV", "LIB", "MIL"):
+        ip_type = "commercial"
+    elif usage_type in ("ISP", "ISP/MOB") or (
+        ipapi_hosting is False and ipapi_proxy is False and is_proxy is not True and bool(isp or asn)
+    ):
+        ip_type = "residential"
+    else:
+        ip_type = "unknown"
+
+    expected_lang = map_country_to_lang(country_code) if country_code else ""
+    prof_tz = str(profile_timezone or "").strip()
+    if prof_tz and tz:
+        timezone_match: bool | None = prof_tz.lower() == tz.lower()
+    else:
+        timezone_match = None
+
+    prof_lang_raw = str(profile_lang or "").strip()
+    if prof_lang_raw and expected_lang:
+        p_norm = prof_lang_raw.replace("_", "-").lower()
+        e_norm = expected_lang.replace("_", "-").lower()
+        if "-" in p_norm:
+            lang_match: bool | None = p_norm == e_norm
+        else:
+            lang_match = p_norm == e_norm.split("-")[0]
+    else:
+        lang_match = None
+
+    high_reasons: list[str] = []
+    medium_reasons: list[str] = []
+
+    if ipapi_hosting is True or usage_type in ("DCH", "CDN", "SES") or is_hosting is True:
+        tag = f"（usage_type={usage_type}）" if usage_type else "（Hosting）"
+        high_reasons.append(
+            f"检测到数据中心/机房托管 IP{tag}，在 Claude / Google 等站点极易触发人机验证失败或风控拦截"
+        )
+
+    if is_proxy is True:
+        p_tag = f"（{proxy_type}）" if proxy_type else ""
+        high_reasons.append(
+            f"检测到代理/VPN/匿名出口特征{p_tag}，在 Claude / Google 等高敏站点容易触发验证失败或账号风控"
+        )
+
+    if fraud_score is not None and fraud_score >= 75:
+        high_reasons.append(
+            f"IP2Location 风险评分过高（{fraud_score}/100），易在 Claude / Google 等站点触发风控或验证失败"
+        )
+    elif fraud_score is not None and fraud_score >= 40:
+        medium_reasons.append(
+            f"IP2Location 风险评分偏高（{fraud_score}/100），建议留意目标站点风控表现"
+        )
+
+    if timezone_match is False:
+        medium_reasons.append(
+            f"环境时区（{prof_tz}）与出口 IP 时区（{tz}）不一致，建议同步时区以降低风控概率"
+        )
+
+    if lang_match is False:
+        medium_reasons.append(
+            f"环境语言（{prof_lang_raw}）与出口地区推荐语言（{expected_lang}）不一致，建议同步语言设置"
+        )
+
+    if high_reasons:
+        risk_level = "high"
+        risk_reasons = [*high_reasons, *medium_reasons]
+    elif medium_reasons:
+        risk_level = "medium"
+        risk_reasons = list(medium_reasons)
+    elif ip_type in ("residential", "mobile") and is_hosting is not True and is_proxy is not True:
+        risk_level = "low"
+        risk_reasons = []
+    elif ip_type == "commercial":
+        risk_level = "medium"
+        risk_reasons = ["商业/机构网络 IP（非原生家庭宽带），在高风控站点可能加强核验"]
+    else:
+        risk_level = "medium"
+        risk_reasons = ["IP 类型未知（部分风控数据源暂不可用），建议点击核验链接进一步确认"]
+
+    return {
+        "ip": ip,
+        "country": country,
+        "country_code": country_code,
+        "region": region,
+        "city": city,
+        "timezone": tz,
+        "cf_colo": cf_colo,
+        "cf_latency_ms": cf_latency_ms,
+        "asn": asn,
+        "as_org": as_org,
+        "isp": isp,
+        "org": org,
+        "usage_type": usage_type,
+        "proxy_type": proxy_type,
+        "fraud_score": fraud_score,
+        "is_proxy": is_proxy,
+        "is_hosting": is_hosting,
+        "is_mobile": is_mobile,
+        "ip_type": ip_type,
+        "risk_level": risk_level,
+        "risk_reasons": risk_reasons,
+        "timezone_match": timezone_match,
+        "lang_match": lang_match,
+        "expected_lang": expected_lang,
+        "sources_used": sources_used,
+    }
 
 
 def _validate_local_vault_path(raw_path: str) -> tuple[str | None, str | None]:
@@ -2071,6 +2679,75 @@ class ManagerAPI:
             except Exception as exc:
                 return _err(f"获取支持协议列表失败: {exc}")
 
+    # ------------------------------------------------------------------
+    # Network & IP Quality Settings (stored inside encrypted vault.db)
+    # ------------------------------------------------------------------
+
+    def _load_network_settings_unlocked(self) -> dict[str, Any]:
+        """Read proxy warmup & IP2Location API settings from ``app_settings``."""
+        warmup_on = True
+        api_key = ""
+        if self._vault_mounted and self._db is not None:
+            try:
+                raw_warmup = self._db.get_setting("proxy_warmup_on_launch")
+                if raw_warmup is not None:
+                    warmup_on = _normalize_bool_int(raw_warmup, default=1) == 1
+                raw_key = self._db.get_setting("ip2location_api_key")
+                if raw_key is not None:
+                    api_key = str(raw_key).strip()
+            except Exception:
+                pass
+        return {
+            "proxy_warmup_on_launch": warmup_on,
+            "ip2location_api_key": api_key,
+        }
+
+    @staticmethod
+    def _sanitize_network_settings(cfg: Mapping[str, Any]) -> dict[str, Any]:
+        """Sanitize network settings for UI/API responses (NEVER exposes plaintext API key)."""
+        raw_key = str(cfg.get("ip2location_api_key") or "").strip()
+        return {
+            "proxy_warmup_on_launch": bool(cfg.get("proxy_warmup_on_launch", True)),
+            "has_ip2location_api_key": bool(raw_key),
+            "ip2location_api_key_masked": _mask_api_key(raw_key),
+        }
+
+    def get_network_settings(self) -> dict[str, Any]:
+        """Return sanitized network/probe settings (never returns plaintext API keys)."""
+        with self._lock:
+            try:
+                cfg = self._load_network_settings_unlocked()
+                return _ok(self._sanitize_network_settings(cfg))
+            except Exception as exc:
+                return _err(f"读取网络设置失败: {exc}")
+
+    def update_network_settings(self, payload: dict[str, Any] | None = None) -> dict[str, Any]:
+        """Update ``proxy_warmup_on_launch`` and/or optional ``ip2location_api_key`` in ``app_settings``."""
+        if payload is None:
+            payload = {}
+        if not isinstance(payload, dict):
+            return _err("网络设置参数必须为对象")
+        with self._lock:
+            err = self._require_vault()
+            if err:
+                return _err(err)
+            assert self._db is not None
+            try:
+                if "proxy_warmup_on_launch" in payload and payload["proxy_warmup_on_launch"] is not None:
+                    warmup_bool = _normalize_bool_int(payload["proxy_warmup_on_launch"], default=1) == 1
+                    self._db.set_setting("proxy_warmup_on_launch", "1" if warmup_bool else "0")
+
+                if _normalize_bool_int(payload.get("clear_ip2location_api_key"), default=0) == 1:
+                    self._db.set_setting("ip2location_api_key", "")
+                elif "ip2location_api_key" in payload and payload["ip2location_api_key"] is not None:
+                    new_key = str(payload["ip2location_api_key"]).strip()
+                    self._db.set_setting("ip2location_api_key", new_key)
+
+                updated = self._load_network_settings_unlocked()
+                return _ok(self._sanitize_network_settings(updated))
+            except Exception as exc:
+                return _err(f"保存网络设置失败: {exc}")
+
     def set_vault_root(self, path: str) -> dict[str, Any]:
         """Switch ``vault_root``, verify mount/writability, and initialize DB & Xray."""
         with self._lock:
@@ -2388,8 +3065,9 @@ class ManagerAPI:
         protocol: str = "",
         subscription_id: int | None = None,
         group_id: int | None = None,
+        occupancy: str = "all",
     ) -> dict[str, Any]:
-        """List proxy nodes with optional search/protocol/subscription/node-group filters."""
+        """List proxy nodes with optional search/protocol/subscription/node-group/occupancy filters."""
         with self._lock:
             err = self._require_vault()
             if err:
@@ -2403,6 +3081,7 @@ class ManagerAPI:
                     protocol=str(protocol or ""),
                     subscription_id=sub_id,
                     group_id=ng_id,
+                    occupancy=str(occupancy or "all"),
                 )
                 name_by_id: dict[int, str] = {
                     int(n["id"]): str(n.get("name") or "")
@@ -2416,6 +3095,8 @@ class ManagerAPI:
                     node.setdefault("group_name", None)
                     node.setdefault("group_color", None)
                     node.setdefault("extra_json", "{}")
+                    node.setdefault("bound_profile_count", 0)
+                    node.setdefault("bound_profiles", [])
                     relay_id = node.get("relay_node_id")
                     if relay_id is None:
                         node.setdefault("relay_node_name", None)
@@ -3335,6 +4016,9 @@ class ManagerAPI:
         pid_num = int(profile_id)
         is_bare_launch = False
         launch_direct_cli = False
+        warmup_port: int | None = None
+        warmup_enabled = False
+        already_running_before = False
         with self._lock:
             err = self._require_vault()
             if err:
@@ -3344,6 +4028,11 @@ class ManagerAPI:
                 profile = self._db.get_profile(pid_num)
                 if profile is None:
                     return _err(f"环境不存在: id={pid_num}")
+
+                already_running_before = self._launcher.is_running(pid_num)
+                warmup_enabled = bool(
+                    self._load_network_settings_unlocked().get("proxy_warmup_on_launch", True)
+                )
 
                 if profile.get("node_id") is None:
                     if not bool(allow_direct):
@@ -3387,6 +4076,9 @@ class ManagerAPI:
                                     "Xray 网关启动失败，已阻止启动浏览器: "
                                     f"{xray_status.get('last_error') or '未知错误'}"
                                 )
+                    latest_prof = self._db.get_profile(pid_num) or profile
+                    if latest_prof.get("local_port") is not None:
+                        warmup_port = int(latest_prof["local_port"])
             except Exception as exc:
                 if is_bare_launch:
                     self._direct_profile_ids.discard(pid_num)
@@ -3394,12 +4086,21 @@ class ManagerAPI:
 
         probe_meta: dict[str, Any] | None = None
         probe_error: str | None = None
+        warmup_meta: dict[str, Any] | None = None
         if bool(auto_sync_timezone) and not is_bare_launch:
             probe_resp = self.probe_profile(pid_num, sync_timezone=True)
             if probe_resp.get("ok"):
                 probe_meta = probe_resp.get("data")
             else:
                 probe_error = str(probe_resp.get("error") or "时区同步失败")
+        elif (
+            warmup_enabled
+            and not is_bare_launch
+            and not already_running_before
+            and warmup_port is not None
+        ):
+            # Pre-warm proxy tunnel OUTSIDE self._lock; failure/timeout NEVER blocks launch
+            warmup_meta = warmup_profile_proxy(warmup_port, timeout=PROXY_WARMUP_MAX_TIMEOUT)
 
         with self._lock:
             err = self._require_vault()
@@ -3421,12 +4122,24 @@ class ManagerAPI:
                 self._db.touch_profile_opened(pid_num)
                 if is_bare_launch:
                     result["direct_mode"] = True
+                if warmup_meta is not None:
+                    result["warmup_ok"] = bool(warmup_meta["warmup_ok"])
+                    result["warmup_ms"] = int(warmup_meta["warmup_ms"])
+                    if warmup_meta.get("error"):
+                        result["warmup_error"] = warmup_meta["error"]
                 if bool(auto_sync_timezone) and not is_bare_launch:
                     result["probe_synced"] = probe_meta is not None
                     if probe_meta is not None:
                         result["probe"] = probe_meta
                     if probe_error is not None:
                         result["probe_error"] = probe_error
+                    if "warmup_ok" not in result:
+                        result["warmup_ok"] = probe_meta is not None
+                        result["warmup_ms"] = (
+                            int(probe_meta.get("latency_ms") or 0)
+                            if probe_meta is not None
+                            else 0
+                        )
                 return _ok(result)
             except FileNotFoundError as exc:
                 if is_bare_launch and pid_num in self._direct_profile_ids:
@@ -3479,34 +4192,22 @@ class ManagerAPI:
 
         # Cloudflare speed.cloudflare.com/meta schema:
         # {"clientIp": "...", "country": "US", "region": "Colorado", "city": "Englewood",
-        #  "latitude": "...", "longitude": "...", "colo": {"iata": "DEN", ...}}
+        #  "latitude": "...", "longitude": "...", "colo": {"iata": "DEN", ...} | "DEN",
+        #  "asn": 7922, "asOrganization": "..."}
         if "clientIp" in payload:
-            ip = str(payload.get("clientIp") or "").strip()
-            raw_country = str(payload.get("country") or "").strip()
-            country_code = raw_country.upper() if len(raw_country) == 2 else ""
-            if not country_code and isinstance(payload.get("colo"), dict):
-                country_code = str(payload["colo"].get("cca2") or "").strip().upper()
-            country = COUNTRY_NAME_MAP.get(country_code, raw_country or country_code)
-            region = str(payload.get("region") or "").strip()
-            city = str(payload.get("city") or "").strip()
-            tz = str(payload.get("timezone") or "").strip()
-            if not tz:
-                tz = resolve_timezone_from_geo(
-                    country_code=country_code,
-                    region=region,
-                    city=city,
-                    latitude=payload.get("latitude"),
-                    longitude=payload.get("longitude"),
-                )
-            if not ip:
+            cf_parsed = _parse_cloudflare_meta_dict(payload)
+            if not cf_parsed or not cf_parsed.get("ip"):
                 raise ValueError("Cloudflare 检测响应缺少 clientIp 字段")
             return {
-                "ip": ip,
-                "country": country,
-                "country_code": country_code,
-                "region": region,
-                "city": city,
-                "timezone": tz,
+                "ip": cf_parsed["ip"],
+                "country": cf_parsed["country"],
+                "country_code": cf_parsed["country_code"],
+                "region": cf_parsed["region"],
+                "city": cf_parsed["city"],
+                "timezone": cf_parsed["timezone"],
+                "cf_colo": cf_parsed["cf_colo"],
+                "asn": cf_parsed["asn"],
+                "as_org": cf_parsed["as_org"],
                 "source": "cloudflare",
             }
 
@@ -3553,7 +4254,7 @@ class ManagerAPI:
         profile_id: int,
         sync_timezone: bool = True,
     ) -> dict[str, Any]:
-        """Probe exit IP, Cloudflare-aligned GeoIP, timezone, and latency via local SOCKS5."""
+        """Multi-source exit-IP quality probe (Cloudflare + IP2Location.io + ip-api) via local SOCKS5."""
         with self._lock:
             err = self._require_vault()
             if err:
@@ -3597,15 +4298,28 @@ class ManagerAPI:
                 if candidate and candidate not in urls:
                     urls.append(candidate)
 
+            net_cfg = self._load_network_settings_unlocked()
+            ip2loc_api_key = str(net_cfg.get("ip2location_api_key") or "").strip()
+            existing_prof_tz = str(profile.get("timezone") or "")
+            existing_prof_lang = str(profile.get("lang") or "")
             proxy_url = f"socks5://127.0.0.1:{int(local_port)}"
 
-        # Perform network I/O outside the state lock to keep the UI responsive
+        # Perform ALL network I/O outside self._lock and STRICTLY via socks5://127.0.0.1:<local_port>
         parsed_result: dict[str, str] | None = None
+        cf_data: dict[str, Any] | None = None
+        ip2loc_data: dict[str, Any] | None = None
+        ipapi_data: dict[str, Any] | None = None
         latency_ms: int = 0
         last_error: str = ""
 
         try:
-            with httpx.Client(proxy=proxy_url, timeout=12.0, follow_redirects=True) as client:
+            with httpx.Client(
+                proxy=proxy_url,
+                timeout=12.0,
+                follow_redirects=True,
+                trust_env=False,
+            ) as client:
+                # 1. Primary exit-IP + GeoIP probe (Cloudflare /meta with fallback chain)
                 for url in urls:
                     try:
                         t0 = time.perf_counter()
@@ -3619,6 +4333,14 @@ class ManagerAPI:
                         if not isinstance(body, dict):
                             raise ValueError("检测接口未返回 JSON 对象")
                         candidate_res = self._parse_probe_json(body)
+                        if "clientIp" in body and cf_data is None:
+                            cf_parsed = _parse_cloudflare_meta_dict(body)
+                            if cf_parsed is not None:
+                                cf_parsed["cf_latency_ms"] = elapsed_ms
+                                cf_data = cf_parsed
+                        elif candidate_res.get("source") == "ip-api" and ipapi_data is None:
+                            ipapi_data = _parse_ipapi_json(body)
+
                         if parsed_result is None:
                             parsed_result = candidate_res
                             latency_ms = elapsed_ms
@@ -3629,6 +4351,49 @@ class ManagerAPI:
                             break
                     except Exception as exc:
                         last_error = str(exc)
+
+                # 2. Secondary quality enrichment (IP2Location.io + ip-api.com) strictly via SOCKS5
+                if parsed_result is not None:
+                    valid_exit_ip = ""
+                    try:
+                        valid_exit_ip = str(ipaddress.ip_address(parsed_result["ip"]))
+                    except ValueError:
+                        valid_exit_ip = ""
+
+                    if valid_exit_ip:
+                        # 2a. IP2Location.io (optional API key from encrypted app_settings)
+                        try:
+                            ip2_url = f"{IP2LOCATION_IO_URL}?ip={quote(valid_exit_ip, safe='.:')}&format=json"
+                            if ip2loc_api_key:
+                                ip2_url = f"{ip2_url}&key={quote(ip2loc_api_key, safe='')}"
+                            ip2_resp = client.get(ip2_url, timeout=IP_QUALITY_SECONDARY_TIMEOUT)
+                            if getattr(ip2_resp, "status_code", 200) == 200:
+                                ip2_body = ip2_resp.json()
+                                ip2loc_data = _parse_ip2location_json(ip2_body)
+                        except Exception:
+                            ip2loc_data = None
+
+                        # 2b. ip-api.com (hosting / proxy / mobile / ISP / org / AS)
+                        if ipapi_data is None or (
+                            ipapi_data.get("hosting") is None
+                            and ipapi_data.get("proxy") is None
+                            and ipapi_data.get("mobile") is None
+                        ):
+                            try:
+                                ipapi_url = (
+                                    f"http://ip-api.com/json/{quote(valid_exit_ip, safe='.:')}"
+                                    f"?fields={IP_API_ENRICHED_FIELDS}"
+                                )
+                                ipapi_resp = client.get(
+                                    ipapi_url, timeout=IP_QUALITY_SECONDARY_TIMEOUT
+                                )
+                                if getattr(ipapi_resp, "status_code", 200) == 200:
+                                    ipapi_body = ipapi_resp.json()
+                                    parsed_ipapi = _parse_ipapi_json(ipapi_body)
+                                    if parsed_ipapi is not None:
+                                        ipapi_data = parsed_ipapi
+                            except Exception:
+                                pass
         except ImportError as exc:
             return _err(f"缺少 SOCKS5 代理依赖 (请安装 httpx[socks] / socksio): {exc}")
         except Exception as exc:
@@ -3644,7 +4409,88 @@ class ManagerAPI:
                     hint = f"（提示：Xray 网关当前未运行，请确认 bin/{self._xray_exe.name} 已就绪）"
             return _err(f"通过 {proxy_url} 测速/验真失败: {last_error or '请求超时'}{hint}")
 
-        mapped_lang = map_country_to_lang(parsed_result["country_code"])
+        # Merge fallback geo fields from secondary sources if primary missed them
+        effective_ip = parsed_result["ip"]
+        effective_cc = (
+            parsed_result.get("country_code")
+            or (ip2loc_data or {}).get("country_code")
+            or (ipapi_data or {}).get("country_code")
+            or ""
+        )
+        effective_country = (
+            parsed_result.get("country")
+            or (ipapi_data or {}).get("country")
+            or (ip2loc_data or {}).get("country")
+            or COUNTRY_NAME_MAP.get(effective_cc, effective_cc)
+        )
+        effective_region = (
+            parsed_result.get("region")
+            or (ipapi_data or {}).get("region")
+            or (ip2loc_data or {}).get("region")
+            or ""
+        )
+        effective_city = (
+            parsed_result.get("city")
+            or (ipapi_data or {}).get("city")
+            or (ip2loc_data or {}).get("city")
+            or ""
+        )
+        effective_tz = (
+            parsed_result.get("timezone")
+            or (ipapi_data or {}).get("timezone")
+            or resolve_timezone_from_geo(
+                country_code=effective_cc,
+                region=effective_region,
+                city=effective_city,
+            )
+        )
+        mapped_lang = map_country_to_lang(effective_cc)
+
+        eval_tz = (effective_tz or existing_prof_tz) if bool(sync_timezone) else existing_prof_tz
+        eval_lang = mapped_lang if bool(sync_timezone) else existing_prof_lang
+        quality = evaluate_ip_quality(
+            cf_data,
+            ip2loc_data,
+            ipapi_data,
+            profile_timezone=eval_tz,
+            profile_lang=eval_lang,
+        )
+        # Ensure primary source is represented when fallback-only sources (e.g. ipwho.is) responded
+        sources_used = list(quality["sources_used"])
+        primary_src = parsed_result.get("source") or ""
+        if primary_src and primary_src not in sources_used:
+            sources_used.insert(0, primary_src)
+
+        probed_at = datetime.now(timezone.utc).isoformat()
+        probe_snapshot: dict[str, Any] = {
+            "ip": effective_ip,
+            "country": effective_country,
+            "country_code": effective_cc,
+            "region": effective_region,
+            "city": effective_city,
+            "timezone": effective_tz or quality["timezone"],
+            "latency_ms": latency_ms,
+            "cf_colo": quality["cf_colo"],
+            "cf_latency_ms": quality["cf_latency_ms"],
+            "asn": quality["asn"],
+            "as_org": quality["as_org"],
+            "isp": quality["isp"],
+            "org": quality["org"],
+            "usage_type": quality["usage_type"],
+            "proxy_type": quality["proxy_type"],
+            "fraud_score": quality["fraud_score"],
+            "is_proxy": quality["is_proxy"],
+            "is_hosting": quality["is_hosting"],
+            "is_mobile": quality["is_mobile"],
+            "ip_type": quality["ip_type"],
+            "risk_level": quality["risk_level"],
+            "risk_reasons": quality["risk_reasons"],
+            "timezone_match": quality["timezone_match"],
+            "lang_match": quality["lang_match"],
+            "expected_lang": quality["expected_lang"],
+            "sources_used": sources_used,
+            "probed_at": probed_at,
+        }
 
         with self._lock:
             err = self._require_vault()
@@ -3654,19 +4500,27 @@ class ManagerAPI:
             try:
                 self._db.update_node_probe(
                     int(node_id),
-                    ip=parsed_result["ip"],
-                    country=parsed_result["country"],
-                    city=parsed_result["city"],
-                    timezone=parsed_result["timezone"],
+                    ip=effective_ip,
+                    country=effective_country,
+                    city=effective_city,
+                    timezone=effective_tz or quality["timezone"],
                     latency_ms=latency_ms,
+                    asn=quality["asn"] or None,
+                    isp=quality["isp"] or None,
+                    usage_type=quality["usage_type"] or None,
+                    is_proxy=quality["is_proxy"],
+                    is_hosting=quality["is_hosting"],
+                    cf_colo=quality["cf_colo"] or None,
+                    ip_risk=quality["risk_level"],
+                    probe_json=probe_snapshot,
                 )
 
                 applied_tz = profile.get("timezone")
                 applied_lang = profile.get("lang")
                 if bool(sync_timezone):
                     update_fields: dict[str, Any] = {"lang": mapped_lang}
-                    if parsed_result["timezone"]:
-                        update_fields["timezone"] = parsed_result["timezone"]
+                    if effective_tz:
+                        update_fields["timezone"] = effective_tz
                     updated_profile = self._db.update_profile(pid_num, update_fields)
                     applied_tz = updated_profile.get("timezone")
                     applied_lang = updated_profile.get("lang")
@@ -3675,20 +4529,192 @@ class ManagerAPI:
                     {
                         "profile_id": pid_num,
                         "node_id": int(node_id),
-                        "ip": parsed_result["ip"],
-                        "country": parsed_result["country"],
-                        "country_code": parsed_result["country_code"],
-                        "region": parsed_result.get("region", ""),
-                        "city": parsed_result["city"],
-                        "timezone": parsed_result["timezone"] or applied_tz,
+                        "ip": effective_ip,
+                        "country": effective_country,
+                        "country_code": effective_cc,
+                        "region": effective_region,
+                        "city": effective_city,
+                        "timezone": effective_tz or applied_tz,
                         "lang": applied_lang,
                         "latency_ms": latency_ms,
-                        "source": parsed_result.get("source", ""),
+                        "source": primary_src,
                         "synced": bool(sync_timezone),
+                        "cf_colo": quality["cf_colo"],
+                        "cf_latency_ms": quality["cf_latency_ms"],
+                        "asn": quality["asn"],
+                        "as_org": quality["as_org"],
+                        "isp": quality["isp"],
+                        "org": quality["org"],
+                        "usage_type": quality["usage_type"],
+                        "proxy_type": quality["proxy_type"],
+                        "fraud_score": quality["fraud_score"],
+                        "is_proxy": quality["is_proxy"],
+                        "is_hosting": quality["is_hosting"],
+                        "is_mobile": quality["is_mobile"],
+                        "ip_type": quality["ip_type"],
+                        "risk_level": quality["risk_level"],
+                        "risk_reasons": quality["risk_reasons"],
+                        "timezone_match": quality["timezone_match"],
+                        "lang_match": quality["lang_match"],
+                        "expected_lang": quality["expected_lang"],
+                        "sources_used": sources_used,
+                        "probed_at": probed_at,
                     }
                 )
             except Exception as exc:
                 return _err(f"保存测速结果失败: {exc}")
+
+    def open_ip2location_in_profile(
+        self,
+        profile_id: int,
+        ip: str = "",
+    ) -> dict[str, Any]:
+        """Open ``https://www.ip2location.com/demo/<ip>`` strictly inside the isolated profile browser.
+
+        Validates ``ip`` strictly via :func:`ipaddress.ip_address` (preventing URL injection) and
+        NEVER opens the host system browser.
+        """
+        try:
+            pid_num = int(profile_id)
+        except (TypeError, ValueError):
+            return _err(f"无效的环境 ID: {profile_id!r}")
+
+        target_url = ""
+        clean_ip = ""
+        already_running = False
+        cdp_port: int | None = None
+        warmup_port: int | None = None
+        warmup_enabled = False
+
+        with self._lock:
+            err = self._require_vault()
+            if err:
+                return _err(err)
+            assert self._db is not None and self._xray is not None and self._launcher is not None
+            try:
+                profile = self._db.get_profile(pid_num)
+                if profile is None:
+                    return _err(f"环境不存在: id={pid_num}")
+
+                raw_ip = str(ip or "").strip() or str(profile.get("node_last_ip") or "").strip()
+                if not raw_ip:
+                    return _err("未提供有效的出口 IP，请先执行测速验真后再打开 IP2Location 核验页")
+                try:
+                    parsed_ip = ipaddress.ip_address(raw_ip)
+                except ValueError:
+                    return _err(f"无效的 IP 地址，已拒绝打开外部页面: {raw_ip!r}")
+                clean_ip = str(parsed_ip)
+                target_url = f"{IP2LOCATION_DEMO_URL_BASE}{quote(clean_ip, safe='.:')}"
+
+                if profile.get("node_id") is None:
+                    return _err(
+                        f"环境 {profile['code']} 尚未绑定代理节点，禁止直连打开 IP2Location 核验页"
+                    )
+                if profile.get("local_port") is None:
+                    return _err(
+                        f"环境 {profile['code']} 未分配本地代理端口，禁止直连打开 IP2Location 核验页"
+                    )
+
+                gateway_engine = self._get_profile_gateway_engine(profile)
+                if gateway_engine == "mihomo":
+                    mihomo_status = self._xray.mihomo_status()
+                    if not mihomo_status["running"]:
+                        if not mihomo_status["binary_exists"]:
+                            return _err(
+                                f"未找到 Mihomo 可执行文件 ({self._xray.mihomo_exe})，已阻止启动浏览器"
+                            )
+                        self._heal_occupied_bound_ports()
+                        self._xray.start(self._collect_gateway_entries())
+                        mihomo_status = self._xray.mihomo_status()
+                        if not mihomo_status["running"]:
+                            return _err(
+                                f"Mihomo 网关启动失败: {mihomo_status.get('last_error') or '未知错误'}"
+                            )
+                else:
+                    xray_status = self._xray.status()
+                    if not xray_status["running"]:
+                        if not xray_status["binary_exists"]:
+                            return _err(
+                                f"未找到 Xray 可执行文件 ({self._xray.xray_exe})，已阻止启动浏览器"
+                            )
+                        self._heal_occupied_bound_ports()
+                        xray_status = self._xray.start(self._collect_gateway_entries())
+                        if not xray_status["running"]:
+                            return _err(
+                                f"Xray 网关启动失败: {xray_status.get('last_error') or '未知错误'}"
+                            )
+
+                run_info = self._launcher.get_running_info(pid_num)
+                already_running = run_info is not None
+                if run_info is not None and run_info.get("cdp_port") is not None:
+                    cdp_port = int(run_info["cdp_port"])
+                warmup_enabled = bool(
+                    self._load_network_settings_unlocked().get("proxy_warmup_on_launch", True)
+                )
+                latest_prof = self._db.get_profile(pid_num) or profile
+                if latest_prof.get("local_port") is not None:
+                    warmup_port = int(latest_prof["local_port"])
+            except Exception as exc:
+                return _err(f"准备打开 IP2Location 核验页失败: {exc}")
+
+        # Optional non-blocking proxy warmup outside lock when launching a fresh browser
+        if not already_running and warmup_enabled and warmup_port is not None:
+            warmup_profile_proxy(warmup_port, timeout=PROXY_WARMUP_MAX_TIMEOUT)
+
+        # If already running with CDP, open a new tab strictly inside that isolated Chromium via loopback CDP
+        tab_opened_via_cdp = False
+        if already_running and cdp_port is not None:
+            try:
+                cdp_new_url = f"http://127.0.0.1:{cdp_port}/json/new?{quote(target_url, safe='')}"
+                with httpx.Client(trust_env=False, timeout=2.5) as cdp_client:
+                    r_cdp = cdp_client.put(cdp_new_url)
+                    if r_cdp.status_code >= 400:
+                        r_cdp = cdp_client.get(cdp_new_url)
+                    tab_opened_via_cdp = 200 <= r_cdp.status_code < 300
+            except Exception:
+                tab_opened_via_cdp = False
+
+        with self._lock:
+            err = self._require_vault()
+            if err:
+                return _err(err)
+            assert self._db is not None and self._launcher is not None
+            try:
+                refreshed = self._db.get_profile(pid_num)
+                if refreshed is None:
+                    return _err(f"环境不存在: id={pid_num}")
+
+                if already_running and not tab_opened_via_cdp:
+                    # Delegate URL directly to the running isolated profile via Chromium's
+                    # --user-data-dir ProcessSingleton (NEVER opens the host browser)
+                    exe_path = self._launcher.resolve_executable()
+                    if exe_path.is_file():
+                        try:
+                            args = self._launcher.build_launch_args(
+                                refreshed, start_url=target_url
+                            )
+                            popen_kw: dict[str, Any] = {
+                                "cwd": str(exe_path.parent),
+                                "stdout": subprocess.DEVNULL,
+                                "stderr": subprocess.DEVNULL,
+                            }
+                            if os.name != "nt":
+                                popen_kw["start_new_session"] = True
+                            subprocess.Popen(args, **popen_kw)
+                        except Exception:
+                            pass
+
+                raw_res = self._launcher.launch(refreshed, start_url=target_url)
+                result = dict(raw_res)
+                self._db.touch_profile_opened(pid_num)
+                result["ip"] = clean_ip
+                result["url"] = target_url
+                result["opened_in_profile"] = True
+                return _ok(result)
+            except (FileNotFoundError, ValueError, RuntimeError) as exc:
+                return _err(str(exc))
+            except Exception as exc:
+                return _err(f"在隔离环境中打开 IP2Location 失败: {exc}")
 
     def probe_all_profiles(self, sync_timezone: bool = True) -> dict[str, Any]:
         """Probe all bound profiles with bounded concurrency and optionally sync timezone/lang."""
@@ -4138,6 +5164,9 @@ class ManagerAPI:
 
         is_bare_launch = False
         launch_direct_cli = False
+        warmup_port: int | None = None
+        warmup_enabled = False
+        already_running_before = False
         with self._lock:
             err = self._require_vault()
             if err:
@@ -4147,6 +5176,11 @@ class ManagerAPI:
                 profile = self._db.get_profile(pid_num)
                 if profile is None:
                     return _err(f"环境不存在: id={pid_num}")
+
+                already_running_before = self._launcher.is_running(pid_num)
+                warmup_enabled = bool(
+                    self._load_network_settings_unlocked().get("proxy_warmup_on_launch", True)
+                )
 
                 if profile.get("node_id") is None:
                     if not bool(allow_direct):
@@ -4188,6 +5222,9 @@ class ManagerAPI:
                                 return _err(
                                     f"Xray 网关启动失败: {xray_status.get('last_error') or '未知错误'}"
                                 )
+                    latest_prof = self._db.get_profile(pid_num) or profile
+                    if latest_prof.get("local_port") is not None:
+                        warmup_port = int(latest_prof["local_port"])
             except Exception as exc:
                 if is_bare_launch:
                     self._direct_profile_ids.discard(pid_num)
@@ -4195,12 +5232,20 @@ class ManagerAPI:
 
         probe_meta: dict[str, Any] | None = None
         probe_error: str | None = None
+        warmup_meta: dict[str, Any] | None = None
         if bool(auto_sync_timezone) and not is_bare_launch:
             probe_resp = self.probe_profile(pid_num, sync_timezone=True)
             if probe_resp.get("ok"):
                 probe_meta = probe_resp.get("data")
             else:
                 probe_error = str(probe_resp.get("error") or "时区同步失败")
+        elif (
+            warmup_enabled
+            and not is_bare_launch
+            and not already_running_before
+            and warmup_port is not None
+        ):
+            warmup_meta = warmup_profile_proxy(warmup_port, timeout=PROXY_WARMUP_MAX_TIMEOUT)
 
         launcher_ref: BrowserLauncher | None = None
         with self._lock:
@@ -4226,6 +5271,11 @@ class ManagerAPI:
                 result = dict(raw_res)
                 self._db.touch_profile_opened(pid_num)
                 result["direct_mode"] = bool(is_bare_launch)
+                if warmup_meta is not None:
+                    result["warmup_ok"] = bool(warmup_meta["warmup_ok"])
+                    result["warmup_ms"] = int(warmup_meta["warmup_ms"])
+                    if warmup_meta.get("error"):
+                        result["warmup_error"] = warmup_meta["error"]
                 if not launch_direct_cli and refreshed.get("local_port") is not None:
                     result["local_proxy"] = f"socks5://127.0.0.1:{int(refreshed['local_port'])}"
                 else:
@@ -4238,6 +5288,13 @@ class ManagerAPI:
                         result["probe"] = probe_meta
                     if probe_error is not None:
                         result["probe_error"] = probe_error
+                    if "warmup_ok" not in result:
+                        result["warmup_ok"] = probe_meta is not None
+                        result["warmup_ms"] = (
+                            int(probe_meta.get("latency_ms") or 0)
+                            if probe_meta is not None
+                            else 0
+                        )
             except (FileNotFoundError, ValueError, RuntimeError) as exc:
                 if is_bare_launch and pid_num in self._direct_profile_ids:
                     self._direct_profile_ids.discard(pid_num)
@@ -5206,6 +6263,9 @@ class ManagerAPI:
         self,
         profile_ids: list[int | str],
         options: dict[str, Any] | None = None,
+        *,
+        prefer_unused: bool | None = None,
+        only_unused: bool | None = None,
     ) -> dict[str, Any]:
         """Batch-assign or unbind proxy nodes across selected profiles.
 
@@ -5214,6 +6274,8 @@ class ManagerAPI:
         - ``mode="single"`` (with ``node_id``): bind all profiles to one node
         - ``mode="group_sequential"`` (or ``strategy="sequential"``): round-robin across a node group
         - ``mode="group_random"`` (or ``strategy="random"``): randomized assignment across a node group
+        - ``prefer_unused`` (default ``True``): prioritize 0-binding nodes & balance least-bound nodes
+        - ``only_unused`` (default ``False``): strictly assign only 0-binding nodes; skip excess profiles
         """
         opts = dict(options or {})
         raw_mode = str(opts.get("mode") or opts.get("strategy") or "").strip().lower()
@@ -5221,6 +6283,19 @@ class ManagerAPI:
         single_node_id = _normalize_optional_int(opts.get("node_id"))
         node_group_id = _normalize_optional_int(opts.get("node_group_id"))
         explicit_node_ids = opts.get("node_ids")
+
+        eff_only_unused = (
+            _normalize_bool_int(only_unused, default=0) == 1
+            if only_unused is not None
+            else _normalize_bool_int(opts.get("only_unused"), default=0) == 1
+        )
+        eff_prefer_unused = (
+            _normalize_bool_int(prefer_unused, default=1) == 1
+            if prefer_unused is not None
+            else _normalize_bool_int(opts.get("prefer_unused"), default=1) == 1
+        )
+        if eff_only_unused:
+            eff_prefer_unused = True
 
         with self._lock:
             err = self._require_vault()
@@ -5230,9 +6305,21 @@ class ManagerAPI:
 
             targets = self._resolve_batch_profile_targets(profile_ids)
             if not targets:
-                return _ok({"total": 0, "succeeded": 0, "failed": 0, "results": []})
+                return _ok(
+                    {
+                        "total": 0,
+                        "succeeded": 0,
+                        "failed": 0,
+                        "skipped_count": 0,
+                        "skipped": 0,
+                        "skipped_items": [],
+                        "prefer_unused": eff_prefer_unused,
+                        "only_unused": eff_only_unused,
+                        "results": [],
+                    }
+                )
 
-            # Determine pool of nodes
+            # Determine pool of nodes (with bound_profile_count / bound_profiles attached)
             pool: list[dict[str, Any]] = []
             strategy = "single"
             if clear_node:
@@ -5268,11 +6355,29 @@ class ManagerAPI:
             else:
                 return _err("请指定要绑定的节点 (node_id)、节点分组 (node_group_id) 或解绑模式 (clear)")
 
+            # Build dynamic per-node occupancy counts for group strategies
+            valid_target_pids = {int(row["id"]) for _, row, _ in targets if row is not None}
+            node_counts: dict[int, int] = {}
+            if strategy in ("sequential", "random"):
+                for n in pool:
+                    nid = int(n["id"])
+                    bound_list = n.get("bound_profiles") or []
+                    if eff_only_unused:
+                        # Strictly track actual live bindings so skipped profiles never cause collisions
+                        node_counts[nid] = len(bound_list)
+                    else:
+                        # Exclude profiles about to be reassigned in this batch so final counts are balanced
+                        node_counts[nid] = sum(
+                            1 for bp in bound_list if int(bp["id"]) not in valid_target_pids
+                        )
+
             used_ports = self._db.get_used_ports()
             results: list[dict[str, Any]] = []
+            skipped_items: list[dict[str, Any]] = []
             succeeded = 0
             failed = 0
             pool_idx = 0
+            skip_reason = "空闲节点不足，已跳过（严格禁止重复分配）"
 
             for ident, row, resolve_err in targets:
                 if row is None:
@@ -5304,9 +6409,45 @@ class ManagerAPI:
                             }
                         )
                     else:
-                        chosen = pool[pool_idx % len(pool)]
-                        pool_idx += 1
-                        update_fields: dict[str, Any] = {"node_id": int(chosen["id"])}
+                        chosen: dict[str, Any] | None = None
+                        if strategy in ("sequential", "random") and eff_only_unused:
+                            for cand in pool:
+                                if node_counts.get(int(cand["id"]), 0) == 0:
+                                    chosen = cand
+                                    break
+                            if chosen is None:
+                                skipped_items.append(
+                                    {
+                                        "profile_id": pid,
+                                        "code": code,
+                                        "reason": skip_reason,
+                                    }
+                                )
+                                results.append(
+                                    {
+                                        "profile_id": pid,
+                                        "code": code,
+                                        "ok": False,
+                                        "skipped": True,
+                                        "error": skip_reason,
+                                        "data": None,
+                                    }
+                                )
+                                continue
+                        elif strategy in ("sequential", "random") and eff_prefer_unused:
+                            min_cnt = min(node_counts.get(int(cand["id"]), 0) for cand in pool)
+                            for cand in pool:
+                                if node_counts.get(int(cand["id"]), 0) == min_cnt:
+                                    chosen = cand
+                                    break
+                        else:
+                            chosen = pool[pool_idx % len(pool)]
+                            pool_idx += 1
+
+                        assert chosen is not None
+                        chosen_id = int(chosen["id"])
+                        old_node_id = row.get("node_id")
+                        update_fields: dict[str, Any] = {"node_id": chosen_id}
                         if not row.get("local_port"):
                             new_port = allocate_port(
                                 used_ports,
@@ -5316,6 +6457,14 @@ class ManagerAPI:
                             used_ports.add(new_port)
                             update_fields["local_port"] = new_port
                         updated = self._db.update_profile(pid, update_fields)
+
+                        if strategy in ("sequential", "random"):
+                            if eff_only_unused and old_node_id is not None:
+                                old_nid_int = int(old_node_id)
+                                if old_nid_int in node_counts and node_counts[old_nid_int] > 0:
+                                    node_counts[old_nid_int] -= 1
+                            node_counts[chosen_id] = node_counts.get(chosen_id, 0) + 1
+
                         succeeded += 1
                         results.append(
                             {
@@ -5324,7 +6473,7 @@ class ManagerAPI:
                                 "ok": True,
                                 "error": None,
                                 "data": {
-                                    "node_id": int(chosen["id"]),
+                                    "node_id": chosen_id,
                                     "node_name": str(chosen.get("name") or ""),
                                     "local_port": updated.get("local_port"),
                                 },
@@ -5353,7 +6502,12 @@ class ManagerAPI:
                     "total": len(results),
                     "succeeded": succeeded,
                     "failed": failed,
+                    "skipped_count": len(skipped_items),
+                    "skipped": len(skipped_items),
+                    "skipped_items": skipped_items,
                     "strategy": strategy,
+                    "prefer_unused": eff_prefer_unused,
+                    "only_unused": eff_only_unused,
                     "results": results,
                 }
             )
@@ -7067,10 +8221,16 @@ __all__ = [
     "ManagerAPI",
     "DEFAULT_CONFIG",
     "CLOUDFLARE_META_URL",
+    "IP2LOCATION_IO_URL",
+    "IP2LOCATION_DEMO_URL_BASE",
+    "PROXY_WARMUP_URL",
+    "PROXY_WARMUP_MAX_TIMEOUT",
     "COUNTRY_LANG_MAP",
     "COUNTRY_NAME_MAP",
     "map_country_to_lang",
     "resolve_timezone_from_geo",
+    "warmup_profile_proxy",
+    "evaluate_ip_quality",
     "get_host_os",
     "get_bundle_root",
     "get_default_config",

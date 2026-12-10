@@ -1,7 +1,7 @@
 <#
 .SYNOPSIS
     Stages clean runtime artifacts and compiles the distributable Aether Nebula Windows Installer
-    (dist\Aether-Nebula-Setup-1.4.1.exe) using Inno Setup 6.
+    (dist\Aether-Nebula-Setup-1.5.0.exe) using Inno Setup 6.
 
 .DESCRIPTION
     Performs the following steps:
@@ -20,7 +20,7 @@
        TestVault/, vless-links.txt, xray_config.json, mihomo_config.yaml, staging-root
        *.yaml, *.log, *.pdb, UUIDs, or proxy URIs in staging.
     5. Compiles installer\Nebula.iss via ISCC.exe to produce
-       dist\Aether-Nebula-Setup-1.4.1.exe and prints its size & SHA-256.
+       dist\Aether-Nebula-Setup-1.5.0.exe and prints its size & SHA-256.
 
 .PARAMETER RebuildExe
     If specified, rebuilds Nebula.exe via PyInstaller before staging.
@@ -65,7 +65,7 @@ $IssPath = Join-Path -Path $InstallerDir -ChildPath "Nebula.iss"
 $IconPath = Join-Path -Path $InstallerDir -ChildPath "nebula.ico"
 $DistDir = Join-Path -Path $RepoRoot -ChildPath "dist"
 $SetupSuffix = if ($Arch -eq "arm64") { "-arm64" } else { "" }
-$OutputSetupExe = Join-Path -Path $DistDir -ChildPath "Aether-Nebula-Setup-1.4.1${SetupSuffix}.exe"
+$OutputSetupExe = Join-Path -Path $DistDir -ChildPath "Aether-Nebula-Setup-1.5.0${SetupSuffix}.exe"
 $WebView2Url = "https://go.microsoft.com/fwlink/p/?LinkId=2124703"
 $WebView2Exe = Join-Path -Path $RedistDir -ChildPath "MicrosoftEdgeWebview2Setup.exe"
 

@@ -188,11 +188,18 @@ def test_dual_vless_relay_chaining_dialer_proxy(tmp_path: Path) -> None:
 
     assert relay_ob["protocol"] == "vless"
     assert relay_ob["settings"]["vnext"][0]["address"] == "relay-cn2.example.com"
-    assert "sockopt" not in relay_ob["streamSettings"]
+    assert relay_ob["streamSettings"]["sockopt"] == {
+        "tcpNoDelay": True,
+        "tcpKeepAliveInterval": 30,
+    }
 
     assert landing_ob["protocol"] == "vless"
     assert landing_ob["settings"]["vnext"][0]["address"] == "edge1.example.com"
-    assert landing_ob["streamSettings"]["sockopt"] == {"dialerProxy": "out-ACC-020-relay"}
+    assert landing_ob["streamSettings"]["sockopt"] == {
+        "dialerProxy": "out-ACC-020-relay",
+        "tcpNoDelay": True,
+        "tcpKeepAliveInterval": 30,
+    }
 
     assert cfg["routing"]["rules"] == [
         {
@@ -228,9 +235,20 @@ def test_three_hop_vless_relay_to_landing_to_residential_socks5(tmp_path: Path) 
     vless_ob = by_tag["out-ACC-030-vless"]
     res_ob = by_tag["out-ACC-030-res"]
 
-    assert "sockopt" not in relay_ob["streamSettings"]
-    assert vless_ob["streamSettings"]["sockopt"] == {"dialerProxy": "out-ACC-030-relay"}
-    assert res_ob["streamSettings"]["sockopt"] == {"dialerProxy": "out-ACC-030-vless"}
+    assert relay_ob["streamSettings"]["sockopt"] == {
+        "tcpNoDelay": True,
+        "tcpKeepAliveInterval": 30,
+    }
+    assert vless_ob["streamSettings"]["sockopt"] == {
+        "dialerProxy": "out-ACC-030-relay",
+        "tcpNoDelay": True,
+        "tcpKeepAliveInterval": 30,
+    }
+    assert res_ob["streamSettings"]["sockopt"] == {
+        "dialerProxy": "out-ACC-030-vless",
+        "tcpNoDelay": True,
+        "tcpKeepAliveInterval": 30,
+    }
     assert res_ob["settings"]["servers"] == [
         {
             "address": "203.0.113.99",

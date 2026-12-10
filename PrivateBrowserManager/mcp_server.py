@@ -28,6 +28,7 @@ import json
 import math
 import os
 from pathlib import Path
+import random
 import secrets
 import shlex
 import socket
@@ -37,6 +38,7 @@ import tempfile
 import threading
 import time
 from typing import Any, TextIO
+import unicodedata
 from urllib.parse import urlsplit
 
 import httpx
@@ -84,6 +86,9 @@ MIN_EVAL_TIMEOUT_SECONDS: float = 0.5
 MAX_EVAL_TIMEOUT_SECONDS: float = 30.0
 DEFAULT_EVAL_TIMEOUT_SECONDS: float = 10.0
 
+HUMANIZE_FAST_ENV_VAR: str = "NEBULA_MCP_HUMANIZE_FAST"
+MAX_HUMANIZE_TYPE_SECONDS: float = 3.5
+
 # Strict allowlist of non-secret proxy node fields exposed via MCP tools/resources.
 _SAFE_NODE_FIELDS: tuple[str, ...] = (
     "id",
@@ -106,6 +111,14 @@ _SAFE_NODE_FIELDS: tuple[str, ...] = (
     "last_city",
     "last_timezone",
     "last_latency_ms",
+    "last_asn",
+    "last_isp",
+    "last_usage_type",
+    "last_cf_colo",
+    "last_ip_risk",
+    "bound_profile_count",
+    "bound_profile_codes",
+    "bound_profiles",
 )
 
 # Secret keys redacted defensively from cloud sync status responses.
@@ -294,7 +307,27 @@ def _coerce_float(
 
 def _sanitize_node(node: Mapping[str, Any]) -> dict[str, Any]:
     """Return a sanitized node dict excluding all raw URIs, UUIDs, and proxy secrets."""
-    return {field: node.get(field) for field in _SAFE_NODE_FIELDS if field in node}
+    out = {field: node.get(field) for field in _SAFE_NODE_FIELDS if field in node}
+    raw_bound = node.get("bound_profiles")
+    if isinstance(raw_bound, list):
+        safe_bound = [
+            {
+                "id": item.get("id"),
+                "code": item.get("code"),
+                "name": item.get("name"),
+                "group_name": item.get("group_name"),
+            }
+            for item in raw_bound
+            if isinstance(item, Mapping)
+        ]
+        out["bound_profiles"] = safe_bound
+        if "bound_profile_codes" not in out:
+            out["bound_profile_codes"] = [
+                str(item["code"]) for item in safe_bound if item.get("code")
+            ]
+        if "bound_profile_count" not in out:
+            out["bound_profile_count"] = len(safe_bound)
+    return out
 
 
 def _redact_sensitive_dict(obj: Any) -> Any:
@@ -337,6 +370,161 @@ def _callable_accepts_kwarg(fn: Callable[..., Any], kwarg_name: str) -> bool:
         ):
             return True
     return False
+
+
+# ---------------------------------------------------------------------------
+# Behavioral Humanization Helpers (Pure Stdlib)
+# ---------------------------------------------------------------------------
+
+def _is_humanize_fast_mode() -> bool:
+    raw = str(os.environ.get(HUMANIZE_FAST_ENV_VAR) or "").strip().lower()
+    return raw in ("1", "true", "yes", "on")
+
+
+def _humanize_sleep(seconds: float) -> None:
+    if seconds <= 0.0 or _is_humanize_fast_mode():
+        return
+    time.sleep(seconds)
+
+
+def generate_bezier_mouse_path(
+    start_x: float,
+    start_y: float,
+    end_x: float,
+    end_y: float,
+    *,
+    steps: int | None = None,
+    rng: random.Random | None = None,
+) -> list[tuple[float, float]]:
+    """Compute a smooth cubic Bézier mouse trajectory with ease-in-out velocity.
+
+    Uses two perpendicular-offset cubic control points for natural arc deviation,
+    a cosine ease-in-out timing curve (slower at launch and target approach,
+    faster mid-flight), and guarantees the final point lands strictly at
+    ``(float(end_x), float(end_y))``.
+    """
+    sx = float(start_x)
+    sy = float(start_y)
+    ex = float(end_x)
+    ey = float(end_y)
+    if any(math.isnan(v) or math.isinf(v) for v in (sx, sy, ex, ey)):
+        raise ValueError("Mouse trajectory coordinates must be finite numbers")
+
+    gen = rng if rng is not None else random.Random()
+    dx = ex - sx
+    dy = ey - sy
+    dist = math.hypot(dx, dy)
+
+    if steps is not None:
+        if isinstance(steps, bool):
+            raise ValueError("steps must be a positive integer")
+        num_steps = int(steps)
+        if num_steps < 1:
+            raise ValueError(f"steps must be >= 1 (got {num_steps})")
+    else:
+        if dist < 1e-6:
+            return [(ex, ey)]
+        base_steps = int(round(8.0 + min(20.0, math.sqrt(dist) * 0.65)))
+        num_steps = max(6, min(28, base_steps + gen.randint(-2, 2)))
+
+    if num_steps == 1:
+        return [(ex, ey)]
+
+    if dist < 1e-6:
+        return [(ex, ey)] * num_steps
+
+    if num_steps == 2:
+        return [(sx, sy), (ex, ey)]
+
+    # Perpendicular unit normal to the chord from start -> end
+    nx = -dy / dist
+    ny = dx / dist
+    arc_sign = gen.choice((-1.0, 1.0))
+
+    max_dev = min(dist * 0.25, 140.0)
+    min_dev = dist * 0.08
+    t1 = gen.uniform(0.20, 0.38)
+    t2 = gen.uniform(0.62, 0.84)
+    dev1 = arc_sign * gen.uniform(min_dev, max_dev)
+    dev2 = arc_sign * gen.uniform(min_dev * 0.5, max_dev * 0.9)
+
+    c1x = sx + dx * t1 + nx * dev1
+    c1y = sy + dy * t1 + ny * dev1
+    c2x = sx + dx * t2 + nx * dev2
+    c2y = sy + dy * t2 + ny * dev2
+
+    path: list[tuple[float, float]] = []
+    denom = float(num_steps - 1)
+    for i in range(num_steps):
+        if i == 0:
+            path.append((sx, sy))
+            continue
+        if i == num_steps - 1:
+            path.append((ex, ey))
+            continue
+        t = i / denom
+        # Cosine ease-in-out: zero velocity at t=0 and t=1, peak speed at t=0.5
+        u = 0.5 * (1.0 - math.cos(math.pi * t))
+        om = 1.0 - u
+        om2 = om * om
+        u2 = u * u
+        px = (om2 * om) * sx + 3.0 * om2 * u * c1x + 3.0 * om * u2 * c2x + (u2 * u) * ex
+        py = (om2 * om) * sy + 3.0 * om2 * u * c1y + 3.0 * om * u2 * c2y + (u2 * u) * ey
+        path.append((round(px, 2), round(py, 2)))
+
+    return path
+
+
+def _is_regional_indicator(ch: str) -> bool:
+    return 0x1F1E6 <= ord(ch) <= 0x1F1FF
+
+
+def _is_grapheme_extender(ch: str) -> bool:
+    cp = ord(ch)
+    if 0xFE00 <= cp <= 0xFE0F or 0xE0100 <= cp <= 0xE01EF:
+        return True  # Variation selectors
+    if 0x1F3FB <= cp <= 0x1F3FF:
+        return True  # Emoji Fitzpatrick skin-tone modifiers
+    if cp == 0x20E3:
+        return True  # Combining enclosing keycap
+    return unicodedata.category(ch) in ("Mn", "Mc", "Me")
+
+
+def _split_text_graphemes(text: str) -> list[str]:
+    """Split text into Unicode-safe grapheme clusters (ASCII, CJK, combining marks, ZWJ/flag emoji)."""
+    if not text:
+        return []
+    clusters: list[str] = []
+    i = 0
+    n = len(text)
+    while i < n:
+        ch = text[i]
+        if ch == "\r" and i + 1 < n and text[i + 1] == "\n":
+            clusters.append("\r\n")
+            i += 2
+            continue
+        if _is_regional_indicator(ch) and i + 1 < n and _is_regional_indicator(text[i + 1]):
+            cluster = text[i : i + 2]
+            i += 2
+        else:
+            cluster = ch
+            i += 1
+        while i < n:
+            nxt = text[i]
+            if nxt == "\u200d":
+                cluster += nxt
+                i += 1
+                if i < n:
+                    cluster += text[i]
+                    i += 1
+                continue
+            if _is_grapheme_extender(nxt):
+                cluster += nxt
+                i += 1
+                continue
+            break
+        clusters.append(cluster)
+    return clusters
 
 
 # ---------------------------------------------------------------------------
@@ -608,6 +796,12 @@ MCP_TOOLS: list[dict[str, Any]] = [
                     "type": "string",
                     "description": "Optional protocol filter (e.g. 'vless', 'socks5', 'hysteria2').",
                 },
+                "occupancy": {
+                    "type": "string",
+                    "enum": ["all", "unused", "used"],
+                    "default": "all",
+                    "description": "Optional occupancy filter: 'all' (default), 'unused' (not bound to any profile), or 'used' (bound to at least one profile).",
+                },
             },
             "additionalProperties": False,
         },
@@ -863,6 +1057,11 @@ MCP_TOOLS: list[dict[str, Any]] = [
                     "anyOf": [{"type": "string"}, {"type": "null"}],
                     "description": "Optional target tab ID (defaults to first open page tab).",
                 },
+                "humanize": {
+                    "type": "boolean",
+                    "default": True,
+                    "description": "If true (default), move cursor along a natural cubic Bézier path with sub-box offset and human press/release timing; set false for instant legacy click.",
+                },
             },
             "required": ["profile"],
             "additionalProperties": False,
@@ -893,6 +1092,11 @@ MCP_TOOLS: list[dict[str, Any]] = [
                 "tab_id": {
                     "anyOf": [{"type": "string"}, {"type": "null"}],
                     "description": "Optional target tab ID (defaults to first open page tab).",
+                },
+                "humanize": {
+                    "type": "boolean",
+                    "default": True,
+                    "description": "If true (default), type characters with natural human-like keystroke timing; set false for instant bulk insertText.",
                 },
             },
             "required": ["profile", "text"],
@@ -980,6 +1184,45 @@ class ManagedCDPController:
         self._cdp_client_factory = cdp_client_factory
         self._targets_fetcher = targets_fetcher
         self._default_timeout = max(1.0, float(default_timeout))
+        self._cursor_lock = threading.Lock()
+        self._cursor_positions: dict[tuple[int, str], tuple[float, float]] = {}
+        self._max_cursor_entries: int = 512
+
+    def get_cursor_position(self, profile_id: int, tab_id: str) -> tuple[float, float] | None:
+        """Return the last recorded cursor position for ``(profile_id, tab_id)``, if any."""
+        key = (int(profile_id), str(tab_id))
+        with self._cursor_lock:
+            return self._cursor_positions.get(key)
+
+    def _resolve_start_cursor(
+        self,
+        profile_id: int,
+        tab_id: str,
+        *,
+        target_x: float,
+        target_y: float,
+        rng: random.Random,
+    ) -> tuple[float, float]:
+        key = (int(profile_id), str(tab_id))
+        with self._cursor_lock:
+            existing = self._cursor_positions.get(key)
+        if existing is not None:
+            return existing
+        # Realistic viewport starting region for an unseen tab
+        start_x = round(rng.uniform(48.0, 260.0), 2)
+        start_y = round(rng.uniform(48.0, 180.0), 2)
+        if math.hypot(target_x - start_x, target_y - start_y) < 30.0:
+            start_x = round(start_x + 180.0, 2)
+            start_y = round(start_y + 90.0, 2)
+        return start_x, start_y
+
+    def _record_cursor_position(self, profile_id: int, tab_id: str, x: float, y: float) -> None:
+        key = (int(profile_id), str(tab_id))
+        with self._cursor_lock:
+            if key not in self._cursor_positions and len(self._cursor_positions) >= self._max_cursor_entries:
+                oldest_key = next(iter(self._cursor_positions))
+                self._cursor_positions.pop(oldest_key, None)
+            self._cursor_positions[key] = (float(x), float(y))
 
     def _resolve_profile_record(self, profile_ident: int | str) -> tuple[int, str]:
         if isinstance(profile_ident, bool) or profile_ident is None:
@@ -1359,6 +1602,7 @@ class ManagedCDPController:
         x: float | None = None,
         y: float | None = None,
         tab_id: str | None = None,
+        humanize: bool = True,
     ) -> dict[str, Any]:
         clean_selector = str(selector).strip() if selector is not None else ""
         if not clean_selector and (x is None or y is None):
@@ -1366,6 +1610,8 @@ class ManagedCDPController:
                 "browser_click requires either a CSS 'selector' or both 'x' and 'y' coordinates",
                 code=JSONRPC_INVALID_PARAMS,
             )
+
+        do_humanize = _coerce_bool(humanize, default=True, field="humanize")
 
         coord_x: float | None = None
         coord_y: float | None = None
@@ -1377,9 +1623,11 @@ class ManagedCDPController:
                 raise MCPError(str(exc), code=JSONRPC_INVALID_PARAMS) from exc
 
         def _do(cdp: Any, target: dict[str, Any], pid: int, code: str, _port: int) -> dict[str, Any]:
+            rng = random.Random()
             cx = coord_x
             cy = coord_y
             tag = ""
+            resolved_tab_id = str(target.get("id") or "")
             if clean_selector:
                 sel_json = json.dumps(clean_selector)
                 expr = (
@@ -1411,27 +1659,81 @@ class ManagedCDPController:
                 cx = _coerce_float(val.get("x"), field="x")
                 cy = _coerce_float(val.get("y"), field="y")
                 tag = str(val.get("tag") or "")
+                if do_humanize:
+                    raw_w = val.get("width")
+                    raw_h = val.get("height")
+                    box_w = _coerce_float(raw_w, default=0.0, field="width") if raw_w is not None else 0.0
+                    box_h = _coerce_float(raw_h, default=0.0, field="height") if raw_h is not None else 0.0
+                    # Natural sub-box random landing within the central 40% (+/-20% of width/height)
+                    if box_w > 0.0:
+                        cx = round(cx + rng.uniform(-0.2 * box_w, 0.2 * box_w), 2)
+                    if box_h > 0.0:
+                        cy = round(cy + rng.uniform(-0.2 * box_h, 0.2 * box_h), 2)
 
             assert cx is not None and cy is not None
-            cdp.send("Input.dispatchMouseEvent", {"type": "mouseMoved", "x": cx, "y": cy}, timeout=5.0)
-            cdp.send(
-                "Input.dispatchMouseEvent",
-                {"type": "mousePressed", "x": cx, "y": cy, "button": "left", "clickCount": 1},
-                timeout=5.0,
-            )
-            cdp.send(
-                "Input.dispatchMouseEvent",
-                {"type": "mouseReleased", "x": cx, "y": cy, "button": "left", "clickCount": 1},
-                timeout=5.0,
-            )
+            trajectory_steps: int | None = None
+            if do_humanize:
+                start_x, start_y = self._resolve_start_cursor(
+                    pid,
+                    resolved_tab_id,
+                    target_x=cx,
+                    target_y=cy,
+                    rng=rng,
+                )
+                trajectory = generate_bezier_mouse_path(start_x, start_y, cx, cy, rng=rng)
+                trajectory_steps = len(trajectory)
+                total_move_s = rng.uniform(0.08, 0.22)
+                num_intervals = max(1, trajectory_steps - 1)
+                raw_weights = [rng.uniform(0.85, 1.15) for _ in range(num_intervals)]
+                weight_sum = sum(raw_weights) or 1.0
+                for idx, (px, py) in enumerate(trajectory):
+                    cdp.send(
+                        "Input.dispatchMouseEvent",
+                        {"type": "mouseMoved", "x": px, "y": py},
+                        timeout=5.0,
+                    )
+                    if idx < trajectory_steps - 1:
+                        _humanize_sleep(total_move_s * (raw_weights[idx] / weight_sum))
+
+                # Micro-pause after settling on target before pressing mouse button
+                _humanize_sleep(rng.uniform(0.015, 0.045))
+                cdp.send(
+                    "Input.dispatchMouseEvent",
+                    {"type": "mousePressed", "x": cx, "y": cy, "button": "left", "clickCount": 1},
+                    timeout=5.0,
+                )
+                # Realistic press-to-release hold duration
+                _humanize_sleep(rng.uniform(0.025, 0.075))
+                cdp.send(
+                    "Input.dispatchMouseEvent",
+                    {"type": "mouseReleased", "x": cx, "y": cy, "button": "left", "clickCount": 1},
+                    timeout=5.0,
+                )
+            else:
+                cdp.send("Input.dispatchMouseEvent", {"type": "mouseMoved", "x": cx, "y": cy}, timeout=5.0)
+                cdp.send(
+                    "Input.dispatchMouseEvent",
+                    {"type": "mousePressed", "x": cx, "y": cy, "button": "left", "clickCount": 1},
+                    timeout=5.0,
+                )
+                cdp.send(
+                    "Input.dispatchMouseEvent",
+                    {"type": "mouseReleased", "x": cx, "y": cy, "button": "left", "clickCount": 1},
+                    timeout=5.0,
+                )
+
+            self._record_cursor_position(pid, resolved_tab_id, cx, cy)
             out: dict[str, Any] = {
                 "profile_id": pid,
                 "code": code,
-                "tab_id": str(target.get("id") or ""),
+                "tab_id": resolved_tab_id,
                 "clicked": True,
                 "x": cx,
                 "y": cy,
+                "humanized": bool(do_humanize),
             }
+            if trajectory_steps is not None:
+                out["trajectory_steps"] = trajectory_steps
             if clean_selector:
                 out["selector"] = clean_selector
                 if tag:
@@ -1449,14 +1751,17 @@ class ManagedCDPController:
         clear_first: bool = False,
         press_enter: bool = False,
         tab_id: str | None = None,
+        humanize: bool = True,
     ) -> dict[str, Any]:
         if not isinstance(text, str):
             raise MCPError("browser_type requires 'text' to be a string", code=JSONRPC_INVALID_PARAMS)
         clean_selector = str(selector).strip() if selector is not None else ""
         do_clear = _coerce_bool(clear_first, default=False, field="clear_first")
         do_enter = _coerce_bool(press_enter, default=False, field="press_enter")
+        do_humanize = _coerce_bool(humanize, default=True, field="humanize")
 
         def _do(cdp: Any, target: dict[str, Any], pid: int, code: str, _port: int) -> dict[str, Any]:
+            rng = random.Random()
             if clean_selector:
                 sel_json = json.dumps(clean_selector)
                 expr = (
@@ -1514,9 +1819,43 @@ class ManagedCDPController:
                 )
 
             if text:
-                cdp.send("Input.insertText", {"text": text}, timeout=10.0)
+                if do_humanize:
+                    graphemes = _split_text_graphemes(text)
+                    if len(graphemes) > 200:
+                        chunk_size = max(2, math.ceil(len(graphemes) / 160))
+                        chunks = [
+                            "".join(graphemes[i : i + chunk_size])
+                            for i in range(0, len(graphemes), chunk_size)
+                        ]
+                    else:
+                        chunks = graphemes
+
+                    delays: list[float] = []
+                    for idx in range(max(0, len(chunks) - 1)):
+                        delay = rng.uniform(0.020, 0.065)
+                        # Natural rhythm variation: slight pause on punctuation/whitespace or occasional hesitation
+                        cur = chunks[idx]
+                        if cur in (" ", ".", ",", "!", "?", ";", ":", "\n", "\r\n", "。", "，", "！", "？"):
+                            delay *= rng.uniform(1.10, 1.40)
+                        elif rng.random() < 0.12:
+                            delay *= rng.uniform(1.25, 1.75)
+                        delays.append(delay)
+
+                    total_delay = sum(delays)
+                    if total_delay > MAX_HUMANIZE_TYPE_SECONDS and total_delay > 0.0:
+                        scale = MAX_HUMANIZE_TYPE_SECONDS / total_delay
+                        delays = [d * scale for d in delays]
+
+                    for idx, chunk in enumerate(chunks):
+                        cdp.send("Input.insertText", {"text": chunk}, timeout=10.0)
+                        if idx < len(delays):
+                            _humanize_sleep(delays[idx])
+                else:
+                    cdp.send("Input.insertText", {"text": text}, timeout=10.0)
 
             if do_enter:
+                if do_humanize:
+                    _humanize_sleep(rng.uniform(0.040, 0.110))
                 cdp.send(
                     "Input.dispatchKeyEvent",
                     {
@@ -1529,6 +1868,8 @@ class ManagedCDPController:
                     },
                     timeout=5.0,
                 )
+                if do_humanize:
+                    _humanize_sleep(rng.uniform(0.020, 0.055))
                 cdp.send(
                     "Input.dispatchKeyEvent",
                     {
@@ -1549,6 +1890,7 @@ class ManagedCDPController:
                 "length": len(text),
                 "clear_first": do_clear,
                 "press_enter": do_enter,
+                "humanized": bool(do_humanize),
             }
             if clean_selector:
                 out["selector"] = clean_selector
@@ -2191,15 +2533,39 @@ class NebulaMCPServer:
             gid = _coerce_int(gid_raw, field="group_id") if gid_raw is not None else None
             search = str(args.get("search") or "")
             protocol = str(args.get("protocol") or "")
-            resp = self._call_api_method(
-                "list_nodes",
-                search=search,
-                protocol=protocol,
-                group_id=gid,
-            )
+            raw_occ = args.get("occupancy")
+            occupancy = str(raw_occ).strip().lower() if raw_occ is not None else "all"
+            if occupancy == "":
+                occupancy = "all"
+            if occupancy not in ("all", "unused", "used"):
+                raise ValueError("occupancy must be one of 'all', 'unused', or 'used'")
+
+            list_kwargs: dict[str, Any] = {
+                "search": search,
+                "protocol": protocol,
+                "group_id": gid,
+            }
+            list_fn = getattr(self._api, "list_nodes", None)
+            accepts_occ = callable(list_fn) and _callable_accepts_kwarg(list_fn, "occupancy")
+            if accepts_occ and (raw_occ is not None or occupancy != "all"):
+                list_kwargs["occupancy"] = occupancy
+
+            resp = self._call_api_method("list_nodes", **list_kwargs)
             if not resp.get("ok"):
                 return _tool_text_result(str(resp.get("error") or "Failed to list nodes"), is_error=True)
-            sanitized = [_sanitize_node(n) for n in (resp.get("data") or []) if isinstance(n, Mapping)]
+            raw_nodes = [n for n in (resp.get("data") or []) if isinstance(n, Mapping)]
+            if occupancy != "all" and not accepts_occ:
+                filtered_nodes: list[Mapping[str, Any]] = []
+                for n in raw_nodes:
+                    cnt = n.get("bound_profile_count")
+                    if cnt is not None:
+                        is_used = int(cnt) > 0
+                        if (occupancy == "used" and is_used) or (occupancy == "unused" and not is_used):
+                            filtered_nodes.append(n)
+                    else:
+                        filtered_nodes.append(n)
+                raw_nodes = filtered_nodes
+            sanitized = [_sanitize_node(n) for n in raw_nodes]
             return _tool_text_result(sanitized)
 
         if name == "list_node_groups":
@@ -2380,12 +2746,14 @@ class NebulaMCPServer:
         if name == "browser_click":
             tab_id = args.get("tab_id")
             selector = args.get("selector")
+            humanize = _coerce_bool(args.get("humanize"), default=True, field="humanize")
             data = self._cdp.click(
                 args.get("profile"),
                 selector=str(selector) if selector is not None else None,
                 x=args.get("x"),
                 y=args.get("y"),
                 tab_id=str(tab_id) if tab_id is not None else None,
+                humanize=humanize,
             )
             return _tool_text_result(data)
 
@@ -2397,6 +2765,7 @@ class NebulaMCPServer:
                 raise ValueError("browser_type requires a string 'text'")
             clear_first = _coerce_bool(args.get("clear_first"), default=False, field="clear_first")
             press_enter = _coerce_bool(args.get("press_enter"), default=False, field="press_enter")
+            humanize = _coerce_bool(args.get("humanize"), default=True, field="humanize")
             data = self._cdp.type_text(
                 args.get("profile"),
                 text,
@@ -2404,6 +2773,7 @@ class NebulaMCPServer:
                 clear_first=clear_first,
                 press_enter=press_enter,
                 tab_id=str(tab_id) if tab_id is not None else None,
+                humanize=humanize,
             )
             return _tool_text_result(data)
 
@@ -3163,6 +3533,7 @@ __all__ = [
     "NebulaMCPServer",
     "build_client_config_snippets",
     "discover_local_api_connection",
+    "generate_bezier_mouse_path",
     "main",
     "run_stdio_server",
     "validate_browser_navigate_url",

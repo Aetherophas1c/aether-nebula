@@ -86,13 +86,19 @@ jobs:
                   if pat.search(text):
                       violations.append(f"Potential secret ({label}) found in {rel}")
 
-          # 3. Verify chromium-patches/v158/*.patch are strictly LF-only
-          for patch_file in sorted((repo / "chromium-patches" / "v158").glob("*.patch")):
-              if b"\r\n" in patch_file.read_bytes():
-                  violations.append(f"CRLF detected in {patch_file.relative_to(repo)}")
+          # 3. Starting in v1.5.0, Chromium core patches are closed-source and MUST NOT be tracked in this public repository
+          for rel in tracked:
+              if rel.lower().endswith(".patch"):
+                  violations.append(f"Forbidden closed-source patch tracked in public repo: {rel}")
 
-          # 4. Verify zero external URLs in all Mod HTML/CSS assets (community mods & _template)
+          # 4. Verify zero external URLs in main UI assets and all Mod HTML/CSS assets
           url_re = re.compile(r"https?://", re.IGNORECASE)
+          for ui_asset in (
+              repo / "PrivateBrowserManager" / "ui" / "index.html",
+              repo / "PrivateBrowserManager" / "assets" / "styles.css",
+          ):
+              if ui_asset.is_file() and url_re.search(ui_asset.read_text(encoding="utf-8")):
+                  violations.append(f"External URL found in desktop UI asset: {ui_asset.relative_to(repo)}")
           for mods_root in (repo / "PrivateBrowserManager" / "mods", repo / "mods"):
               if not mods_root.is_dir():
                   continue
@@ -105,7 +111,7 @@ jobs:
                   print(f"[FAIL] {v}", file=sys.stderr)
               sys.exit(1)
 
-          print(f"[OK] Audited {len(tracked)} tracked files: zero secrets, zero forbidden binaries, LF-only patches, offline Mods.")
+          print(f"[OK] Audited {len(tracked)} tracked files: zero secrets, zero forbidden binaries, zero .patch files, 100% offline UI & Mods.")
           PYEOF
 
       - name: Validate Mod Registry, Store Catalog, Starter Template & Package Mods

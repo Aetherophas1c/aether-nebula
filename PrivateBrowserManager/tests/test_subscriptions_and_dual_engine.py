@@ -685,7 +685,7 @@ def test_manager_api_system_status_and_supported_protocols(tmp_path: Path) -> No
     api = _make_api(tmp_path, with_real_bins=True)
     try:
         status = _assert_ok(api.get_system_status())
-        assert status["app_version"] == "1.4.1"
+        assert status["app_version"] == "1.5.0"
         assert status["vault_mounted"] is True
         assert status["mihomo_exists"] is MIHOMO_EXE.is_file()
         assert status["subscription_count"] == 0

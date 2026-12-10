@@ -12,7 +12,7 @@ from .vless_parser import (
 )
 from .xray_manager import XrayManager, allocate_port, is_port_available
 
-__version__ = "1.4.1"
+__version__ = "1.5.0"
 
 __all__ = [
     "__version__",

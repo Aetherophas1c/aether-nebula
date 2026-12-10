@@ -4,12 +4,14 @@ Aether Nebula incorporates, builds upon, or interoperates with the following ope
 
 ---
 
-## 1. Browser Engine & Patches
+## 1. Browser Engine
+
+Starting with **`v1.5.0`**, Aether Nebula's browser engine (`Fingerprint-Chromium 158.0.8127.36`) is built directly on top of **pristine official Chromium source code** (no longer depending on `ungoogled-chromium`) using a proprietary customized engine patch set distributed free of charge as prebuilt binaries via GitHub Releases. The historical `v1.4.1` MIT patch archive remains available at git tag [`v1.4.1`](https://github.com/Aetherophas1c/aether-nebula/tree/v1.4.1/chromium-patches/v158). The desktop management console, MCP Server, and Mod ecosystem remain open-source under the MIT License.
 
 | Project | License | Role in Aether Nebula | Upstream |
 | :--- | :--- | :--- | :--- |
-| **Chromium** | BSD-3-Clause | Base browser engine for hardened Fingerprint-Chromium builds | https://www.chromium.org/ |
-| **ungoogled-chromium** | BSD-3-Clause | Privacy-hardened Chromium patch baseline (`158.0.8127.36`) | https://github.com/ungoogled-software/ungoogled-chromium |
+| **Chromium** | BSD-3-Clause | Official upstream browser engine baseline (`158.0.8127.36`) | https://www.chromium.org/ |
+| **ungoogled-chromium** *(historical `<= v1.4.1` only)* | BSD-3-Clause | Legacy patch baseline used only in archived releases `<= v1.4.1` | https://github.com/ungoogled-software/ungoogled-chromium |
 
 ---
 

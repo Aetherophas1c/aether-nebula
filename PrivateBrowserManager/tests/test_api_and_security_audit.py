@@ -106,7 +106,7 @@ def test_manager_api_full_lifecycle(tmp_path: Path) -> None:
         sys_resp = api.get_system_status()
         _assert_api_response(sys_resp, expect_ok=True)
         assert sys_resp["data"]["vault_mounted"] is True
-        assert sys_resp["data"]["app_version"] == "1.4.1"
+        assert sys_resp["data"]["app_version"] == "1.5.0"
 
         # Group CRUD
         g_create = api.create_group("US Shops", "#10b981")
@@ -512,7 +512,9 @@ def test_update_node_relay_and_cycle_rejection_via_api(tmp_path: Path) -> None:
         landing_code = imp["data"]["profiles"][1]["code"]
         assert f"out-{landing_code}-relay" in by_tag
         assert by_tag[f"out-{landing_code}"]["streamSettings"]["sockopt"] == {
-            "dialerProxy": f"out-{landing_code}-relay"
+            "dialerProxy": f"out-{landing_code}-relay",
+            "tcpNoDelay": True,
+            "tcpKeepAliveInterval": 30,
         }
 
         # Self-reference and 2-hop cycle rejected cleanly via _err(...)

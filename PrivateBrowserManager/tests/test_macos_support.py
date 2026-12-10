@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import os
 import plistlib
 import re
 import sys
@@ -176,7 +177,15 @@ def test_macos_app_bundle_frozen_path_resolution(
 
 
 def test_v158_patch_012_macos_voices_and_valid_unified_diff() -> None:
-    patch_path = REPO_ROOT / "chromium-patches" / "v158" / "012-speech-synthesis-voices.patch"
+    env_dir = os.environ.get("AETHER_CORE_PATCHES_DIR", "").strip()
+    candidates = [Path(env_dir)] if env_dir else []
+    candidates.extend([
+        REPO_ROOT.parent / "aether-nebula-core" / "chromium-patches" / "v158",
+        REPO_ROOT / "chromium-patches" / "v158",
+    ])
+    patch_path = next((c / "012-speech-synthesis-voices.patch" for c in candidates if (c / "012-speech-synthesis-voices.patch").is_file()), None)
+    if patch_path is None:
+        pytest.skip("Private v1.5.0 Chromium core patches are closed-source and absent in public checkout")
     text = patch_path.read_text(encoding="utf-8")
     assert 'platform == "macos"' in text
     assert '"Samantha"' in text

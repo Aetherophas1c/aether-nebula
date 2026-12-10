@@ -42,6 +42,14 @@ _NODE_COLUMNS: tuple[str, ...] = (
     "last_city",
     "last_timezone",
     "last_latency_ms",
+    "last_asn",
+    "last_isp",
+    "last_usage_type",
+    "last_is_proxy",
+    "last_is_hosting",
+    "last_cf_colo",
+    "last_ip_risk",
+    "last_probe_json",
 )
 
 _SUBSCRIPTION_COLUMNS: tuple[str, ...] = (
@@ -355,6 +363,14 @@ class VaultDB:
                         last_city TEXT,
                         last_timezone TEXT,
                         last_latency_ms INTEGER,
+                        last_asn TEXT DEFAULT NULL,
+                        last_isp TEXT DEFAULT NULL,
+                        last_usage_type TEXT DEFAULT NULL,
+                        last_is_proxy INTEGER DEFAULT NULL,
+                        last_is_hosting INTEGER DEFAULT NULL,
+                        last_cf_colo TEXT DEFAULT NULL,
+                        last_ip_risk TEXT DEFAULT NULL,
+                        last_probe_json TEXT DEFAULT NULL,
                         updated_at DATETIME DEFAULT CURRENT_TIMESTAMP
                     );
 
@@ -432,6 +448,17 @@ class VaultDB:
                     "nodes",
                     "relay_node_id",
                     "INTEGER REFERENCES nodes(id) ON DELETE SET NULL",
+                )
+                self._ensure_column("nodes", "last_asn", "TEXT DEFAULT NULL")
+                self._ensure_column("nodes", "last_isp", "TEXT DEFAULT NULL")
+                self._ensure_column("nodes", "last_usage_type", "TEXT DEFAULT NULL")
+                self._ensure_column("nodes", "last_is_proxy", "INTEGER DEFAULT NULL")
+                self._ensure_column("nodes", "last_is_hosting", "INTEGER DEFAULT NULL")
+                self._ensure_column("nodes", "last_cf_colo", "TEXT DEFAULT NULL")
+                self._ensure_column("nodes", "last_ip_risk", "TEXT DEFAULT NULL")
+                self._ensure_column("nodes", "last_probe_json", "TEXT DEFAULT NULL")
+                self._conn.execute(
+                    "CREATE INDEX IF NOT EXISTS idx_profiles_node_id ON profiles(node_id)"
                 )
                 self._conn.execute(
                     "CREATE INDEX IF NOT EXISTS idx_nodes_group_id ON nodes(group_id)"
@@ -680,14 +707,63 @@ class VaultDB:
     # Nodes
     # ------------------------------------------------------------------
 
+    def _attach_node_occupancy(
+        self,
+        nodes: list[dict[str, Any]],
+    ) -> list[dict[str, Any]]:
+        """Attach ``bound_profile_count`` and ``bound_profiles`` via one batched query (zero N+1)."""
+        if not nodes:
+            return nodes
+        node_ids = [int(n["id"]) for n in nodes if n.get("id") is not None]
+        grouped: dict[int, list[dict[str, Any]]] = {}
+        if node_ids:
+            # Chunk at 900 to stay safely below SQLite's bind-parameter limit (999)
+            for start in range(0, len(node_ids), 900):
+                chunk = node_ids[start : start + 900]
+                placeholders = ", ".join("?" for _ in chunk)
+                rows = self._conn.execute(
+                    f"""
+                    SELECT p.id, p.code, p.name, p.node_id,
+                           COALESCE(g.name, '') AS group_name
+                    FROM profiles p
+                    LEFT JOIN groups g ON p.group_id = g.id
+                    WHERE p.node_id IN ({placeholders})
+                    ORDER BY p.id ASC
+                    """,
+                    chunk,
+                ).fetchall()
+                for r in rows:
+                    nid = int(r["node_id"])
+                    grouped.setdefault(nid, []).append(
+                        {
+                            "id": int(r["id"]),
+                            "code": str(r["code"]),
+                            "name": str(r["name"]),
+                            "group_name": str(r["group_name"] or ""),
+                        }
+                    )
+        for node in nodes:
+            nid = int(node["id"]) if node.get("id") is not None else -1
+            bound = grouped.get(nid, [])
+            node["bound_profile_count"] = len(bound)
+            node["bound_profiles"] = list(bound)
+        return nodes
+
     def list_nodes(
         self,
         search: str = "",
         protocol: str = "",
         subscription_id: int | None = None,
         group_id: int | None = None,
+        occupancy: str = "all",
     ) -> list[dict[str, Any]]:
-        """List proxy nodes joined with optional node group, relay node, and subscription."""
+        """List proxy nodes joined with optional node group, relay node, subscription, and occupancy."""
+        occ_filter = str(occupancy or "all").strip().lower() or "all"
+        if occ_filter not in ("all", "unused", "used"):
+            raise ValueError(
+                f"不支持的节点占用筛选模式 (occupancy): {occupancy!r}，允许值: all, unused, used"
+            )
+
         where_parts: list[str] = []
         params: list[Any] = []
 
@@ -744,10 +820,15 @@ class VaultDB:
                 """,
                 params,
             ).fetchall()
-            return [dict(r) for r in rows]
+            nodes = self._attach_node_occupancy([dict(r) for r in rows])
+            if occ_filter == "unused":
+                return [n for n in nodes if int(n.get("bound_profile_count") or 0) == 0]
+            if occ_filter == "used":
+                return [n for n in nodes if int(n.get("bound_profile_count") or 0) > 0]
+            return nodes
 
     def get_node(self, node_id: int) -> dict[str, Any] | None:
-        """Fetch a single node by id, including optional group, relay, and subscription names."""
+        """Fetch a single node by id, including group, relay, subscription, and occupancy metadata."""
         with self._lock:
             row = self._conn.execute(
                 """
@@ -764,7 +845,10 @@ class VaultDB:
                 """,
                 (node_id,),
             ).fetchone()
-            return _row_to_dict(row)
+            node = _row_to_dict(row)
+            if node is not None:
+                self._attach_node_occupancy([node])
+            return node
 
     def _validate_relay_node(self, node_id: int | None, relay_node_id: int | None) -> None:
         """Ensure ``relay_node_id`` refers to an existing node without cycles."""
@@ -898,7 +982,8 @@ class VaultDB:
                 created_ids,
             ).fetchall()
             by_id = {int(r["id"]): dict(r) for r in rows}
-            return [by_id[nid] for nid in created_ids if nid in by_id]
+            ordered = [by_id[nid] for nid in created_ids if nid in by_id]
+            return self._attach_node_occupancy(ordered)
 
     def update_node(self, node_id: int, fields: dict[str, Any]) -> dict[str, Any]:
         """Update editable fields on an existing node."""
@@ -964,8 +1049,47 @@ class VaultDB:
         city: str,
         timezone: str,
         latency_ms: int,
+        asn: str | None = None,
+        isp: str | None = None,
+        usage_type: str | None = None,
+        is_proxy: bool | int | None = None,
+        is_hosting: bool | int | None = None,
+        cf_colo: str | None = None,
+        ip_risk: str | None = None,
+        probe_json: str | dict[str, Any] | None = None,
     ) -> dict[str, Any]:
-        """Record latest exit-IP probe result and latency for a node."""
+        """Record latest exit-IP probe result, latency, and optional IP quality metadata."""
+        norm_asn = str(asn).strip() if asn is not None and str(asn).strip() else None
+        norm_isp = str(isp).strip() if isp is not None and str(isp).strip() else None
+        norm_usage = (
+            str(usage_type).strip().upper()
+            if usage_type is not None and str(usage_type).strip()
+            else None
+        )
+        norm_proxy = None if is_proxy is None else (1 if bool(is_proxy) else 0)
+        norm_hosting = None if is_hosting is None else (1 if bool(is_hosting) else 0)
+        norm_colo = (
+            str(cf_colo).strip().upper()
+            if cf_colo is not None and str(cf_colo).strip()
+            else None
+        )
+        norm_risk: str | None = None
+        if ip_risk is not None and str(ip_risk).strip():
+            cand_risk = str(ip_risk).strip().lower()
+            if cand_risk in ("low", "medium", "high"):
+                norm_risk = cand_risk
+            else:
+                raise ValueError(f"无效的 ip_risk 值: {ip_risk!r}，允许值: low, medium, high")
+
+        if isinstance(probe_json, dict):
+            norm_probe_json: str | None = json.dumps(
+                probe_json, ensure_ascii=False, separators=(",", ":")
+            )
+        elif isinstance(probe_json, str):
+            norm_probe_json = probe_json.strip() or None
+        else:
+            norm_probe_json = None
+
         with self._lock:
             with self._conn:
                 cur = self._conn.execute(
@@ -976,10 +1100,33 @@ class VaultDB:
                         last_city = ?,
                         last_timezone = ?,
                         last_latency_ms = ?,
+                        last_asn = ?,
+                        last_isp = ?,
+                        last_usage_type = ?,
+                        last_is_proxy = ?,
+                        last_is_hosting = ?,
+                        last_cf_colo = ?,
+                        last_ip_risk = ?,
+                        last_probe_json = ?,
                         updated_at = CURRENT_TIMESTAMP
                     WHERE id = ?
                     """,
-                    (ip, country, city, timezone, int(latency_ms), node_id),
+                    (
+                        ip,
+                        country,
+                        city,
+                        timezone,
+                        int(latency_ms),
+                        norm_asn,
+                        norm_isp,
+                        norm_usage,
+                        norm_proxy,
+                        norm_hosting,
+                        norm_colo,
+                        norm_risk,
+                        norm_probe_json,
+                        node_id,
+                    ),
                 )
                 if cur.rowcount == 0:
                     raise ValueError(f"节点不存在: id={node_id}")
@@ -1378,7 +1525,9 @@ class VaultDB:
                     added_ids,
                 ).fetchall()
                 by_id = {int(r["id"]): dict(r) for r in rows}
-                added_nodes = [by_id[nid] for nid in added_ids if nid in by_id]
+                added_nodes = self._attach_node_occupancy(
+                    [by_id[nid] for nid in added_ids if nid in by_id]
+                )
 
             return {
                 "added": len(added_ids),
@@ -1405,7 +1554,15 @@ class VaultDB:
                n.last_country AS node_country,
                n.last_city AS node_city,
                n.last_ip AS node_last_ip,
-               n.last_latency_ms AS node_latency_ms
+               n.last_latency_ms AS node_latency_ms,
+               n.last_asn AS node_asn,
+               n.last_isp AS node_isp,
+               n.last_usage_type AS node_usage_type,
+               n.last_is_proxy AS node_is_proxy,
+               n.last_is_hosting AS node_is_hosting,
+               n.last_cf_colo AS node_cf_colo,
+               n.last_ip_risk AS node_ip_risk,
+               n.last_probe_json AS node_probe_json
         FROM profiles p
         LEFT JOIN groups g ON g.id = p.group_id
         LEFT JOIN nodes n ON n.id = p.node_id
@@ -1836,6 +1993,14 @@ class VaultDB:
                     """,
                     (str(key), str(value)),
                 )
+
+    def get_all_settings(self) -> dict[str, str]:
+        """Return all key-value pairs stored in ``app_settings``."""
+        with self._lock:
+            rows = self._conn.execute(
+                "SELECT key, value FROM app_settings ORDER BY key ASC"
+            ).fetchall()
+            return {str(r["key"]): str(r["value"]) for r in rows}
 
     # ------------------------------------------------------------------
     # Backup

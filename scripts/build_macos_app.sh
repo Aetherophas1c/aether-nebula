@@ -64,7 +64,7 @@ export COPY_EXTENDED_ATTRIBUTES_DISABLE=1
 
 ARCH="${ARCH:-$(uname -m)}"
 APP_VERSION="$(sed -n 's/^APP_VERSION[[:space:]]*=[[:space:]]*["'\'']\([^"'\'']*\)["'\''].*/\1/p' "$PKG_DIR/api.py" | head -n 1)"
-APP_VERSION="${APP_VERSION:-1.4.1}"
+APP_VERSION="${APP_VERSION:-1.5.0}"
 
 BUILD_ROOT="$REPO_ROOT/build_pyinstaller_macos"
 DIST_WORK="$BUILD_ROOT/dist"

@@ -17,6 +17,7 @@ Covers all 5 v1.4.1 fixes:
 from __future__ import annotations
 
 import json
+import os
 from pathlib import Path
 import random
 import re
@@ -54,7 +55,19 @@ from PrivateBrowserManager.profile_transfer import (
 
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
-PATCH_DIR = REPO_ROOT / "chromium-patches" / "v158"
+
+
+def _require_patch_dir() -> Path:
+    env_dir = os.environ.get("AETHER_CORE_PATCHES_DIR", "").strip()
+    candidates = [Path(env_dir)] if env_dir else []
+    candidates.extend([
+        REPO_ROOT.parent / "aether-nebula-core" / "chromium-patches" / "v158",
+        REPO_ROOT / "chromium-patches" / "v158",
+    ])
+    for cand in candidates:
+        if (cand / "series").is_file():
+            return cand
+    pytest.skip("Private v1.5.0 Chromium core patches are closed-source and absent in public checkout")
 
 
 def _sample_profile(**overrides: Any) -> dict[str, Any]:
@@ -103,7 +116,8 @@ def test_default_generic_fonts_cover_all_scripts_and_avoid_arial_collision(platf
 
 
 def test_generic_font_families_are_whitelisted_in_patch_008() -> None:
-    p008_text = (PATCH_DIR / "008-font-whitelist-and-platform-isolation.patch").read_text(
+    patch_dir = _require_patch_dir()
+    p008_text = (patch_dir / "008-font-whitelist-and-platform-isolation.patch").read_text(
         encoding="utf-8"
     ).lower()
     for plat, fam_map in PLATFORM_GENERIC_FONTS.items():
@@ -243,7 +257,8 @@ def test_sync_profile_locale_prefs_clamps_oversized_maximized_window_placement(
 
 
 def test_patch_016_enforces_browser_and_win32_max_window_bounds() -> None:
-    p016 = (PATCH_DIR / "016-screen-and-display-parity.patch").read_text(encoding="utf-8")
+    patch_dir = _require_patch_dir()
+    p016 = (patch_dir / "016-screen-and-display-parity.patch").read_text(encoding="utf-8")
     assert "BrowserFrameView::GetMaximumSize" in p016
     assert "ui/views/widget/widget.cc" in p016
     assert "ui/views/win/hwnd_message_handler.cc" in p016
@@ -258,7 +273,8 @@ def test_patch_016_enforces_browser_and_win32_max_window_bounds() -> None:
 
 
 def test_patch_017_decouples_sample_rate_from_audio_noise_switch() -> None:
-    p017 = (PATCH_DIR / "017-audio-sample-rate-parity.patch").read_text(encoding="utf-8")
+    patch_dir = _require_patch_dir()
+    p017 = (patch_dir / "017-audio-sample-rate-parity.patch").read_text(encoding="utf-8")
     assert 'disabled.find("audio")' not in p017
     assert 'token == "audio_samplerate"' in p017
     assert "base::SplitStringPiece" in p017
@@ -429,7 +445,8 @@ def test_patch_013_raf_simulation_converges_cleanly_to_60hz(host_hz: int) -> Non
 
 
 def test_patch_013_source_contains_adaptive_lead_and_monotonic_alignment() -> None:
-    p013 = (PATCH_DIR / "013-refresh-rate-throttle.patch").read_text(encoding="utf-8")
+    patch_dir = _require_patch_dir()
+    p013 = (patch_dir / "013-refresh-rate-throttle.patch").read_text(encoding="utf-8")
     assert "current_frame_time_ms_ + 1.5 <" not in p013
     assert "std::min(1.0, host_est * 0.45)" in p013
     assert "delivered_raf_time_ms_" in p013
@@ -742,12 +759,13 @@ def test_ui_has_strict_software_raster_control_and_zero_external_urls() -> None:
 
 
 def test_all_v158_patches_are_lf_only() -> None:
+    patch_dir = _require_patch_dir()
     series = [
         line.strip()
-        for line in (PATCH_DIR / "series").read_text(encoding="utf-8").splitlines()
+        for line in (patch_dir / "series").read_text(encoding="utf-8").splitlines()
         if line.strip() and not line.strip().startswith("#")
     ]
-    assert len(series) == 17
+    assert len(series) == 18
     for name in series:
-        raw = (PATCH_DIR / name).read_bytes()
+        raw = (patch_dir / name).read_bytes()
         assert b"\r" not in raw, f"CR byte found in {name}"

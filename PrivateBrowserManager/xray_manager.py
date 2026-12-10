@@ -267,6 +267,30 @@ def _is_valid_node_dict(node_dict: dict[str, Any]) -> bool:
 # Xray outbound builders
 # ----------------------------------------------------------------------
 
+DEFAULT_XRAY_TCP_KEEPALIVE_INTERVAL: int = 30
+_XRAY_UDP_ONLY_NETWORKS: frozenset[str] = frozenset({"kcp", "udp", "quic", "hysteria"})
+
+
+def _apply_tcp_sockopt(
+    stream_settings: dict[str, Any],
+    *,
+    dialer_proxy: str | None = None,
+    tcp_nodelay: bool = True,
+    tcp_keepalive_interval: int = DEFAULT_XRAY_TCP_KEEPALIVE_INTERVAL,
+) -> dict[str, Any]:
+    """Attach TCP long-connection ``sockopt`` settings without clobbering existing keys."""
+    existing = stream_settings.get("sockopt")
+    sockopt: dict[str, Any] = dict(existing) if isinstance(existing, dict) else {}
+    if dialer_proxy:
+        sockopt["dialerProxy"] = dialer_proxy
+    if tcp_nodelay:
+        sockopt.setdefault("tcpNoDelay", True)
+    if tcp_keepalive_interval > 0:
+        sockopt.setdefault("tcpKeepAliveInterval", int(tcp_keepalive_interval))
+    if sockopt:
+        stream_settings["sockopt"] = sockopt
+    return stream_settings
+
 
 def _build_xray_stream_settings(
     node_dict: dict[str, Any],
@@ -372,8 +396,14 @@ def _build_xray_stream_settings(
             tls_settings["pinnedPeerCertSha256"] = pin
         stream_settings["tlsSettings"] = tls_settings
 
-    if dialer_proxy:
-        stream_settings["sockopt"] = {"dialerProxy": dialer_proxy}
+    if network in _XRAY_UDP_ONLY_NETWORKS:
+        if dialer_proxy:
+            existing = stream_settings.get("sockopt")
+            sockopt = dict(existing) if isinstance(existing, dict) else {}
+            sockopt["dialerProxy"] = dialer_proxy
+            stream_settings["sockopt"] = sockopt
+    else:
+        _apply_tcp_sockopt(stream_settings, dialer_proxy=dialer_proxy)
 
     return stream_settings
 
@@ -525,8 +555,9 @@ def _build_shadowsocks_outbound(
             ]
         },
     }
-    if dialer_proxy:
-        outbound["streamSettings"] = {"sockopt": {"dialerProxy": dialer_proxy}}
+    stream_settings: dict[str, Any] = {}
+    _apply_tcp_sockopt(stream_settings, dialer_proxy=dialer_proxy)
+    outbound["streamSettings"] = stream_settings
     return outbound
 
 
@@ -684,8 +715,7 @@ def _build_socks_or_http_outbound(
         if pin:
             tls_settings["pinnedPeerCertSha256"] = pin
         stream_settings["tlsSettings"] = tls_settings
-    if dialer_proxy:
-        stream_settings["sockopt"] = {"dialerProxy": dialer_proxy}
+    _apply_tcp_sockopt(stream_settings, dialer_proxy=dialer_proxy)
     if stream_settings:
         outbound["streamSettings"] = stream_settings
 
@@ -1129,17 +1159,15 @@ class XrayManager:
                 if chain_socks["users"]:
                     server_obj["users"] = chain_socks["users"]
 
+                res_stream_settings: dict[str, Any] = {}
+                _apply_tcp_sockopt(res_stream_settings, dialer_proxy=landing_tag)
                 res_outbound = {
                     "tag": res_tag,
                     "protocol": "socks",
                     "settings": {
                         "servers": [server_obj],
                     },
-                    "streamSettings": {
-                        "sockopt": {
-                            "dialerProxy": landing_tag,
-                        }
-                    },
+                    "streamSettings": res_stream_settings,
                 }
 
                 outbounds.append(landing_outbound)

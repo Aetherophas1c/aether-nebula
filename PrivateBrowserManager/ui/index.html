@@ -22,9 +22,9 @@
       @keydown.escape.window="handleEscape($event)"
       @keydown.window="if (ctxMenu.open && $event.key !== 'Escape') closeInputContextMenu()"
       @contextmenu.window="onInputContextMenu($event)"
-      @mousedown.window="if (ctxMenu.open && !($refs.inputCtxMenu && $refs.inputCtxMenu.contains($event.target))) closeInputContextMenu(); if (rowMenu.open && !($refs.rowMenuPopover && $refs.rowMenuPopover.contains($event.target))) closeRowMenu()"
-      @scroll.capture.window="if (ctxMenu.open) closeInputContextMenu(); if (rowMenu.open && !($refs.rowMenuPopover && $refs.rowMenuPopover.contains($event.target))) closeRowMenu()"
-      @resize.window="if (ctxMenu.open) closeInputContextMenu(); if (rowMenu.open) closeRowMenu()">
+      @mousedown.window="if (ctxMenu.open && !($refs.inputCtxMenu && $refs.inputCtxMenu.contains($event.target))) closeInputContextMenu(); if (rowMenu.open && !($refs.rowMenuPopover && $refs.rowMenuPopover.contains($event.target))) closeRowMenu(); if (nodeBoundPopover.open && !($refs.nodeBoundPopover && $refs.nodeBoundPopover.contains($event.target))) closeNodeBoundPopover()"
+      @scroll.capture.window="if (ctxMenu.open) closeInputContextMenu(); if (rowMenu.open && !($refs.rowMenuPopover && $refs.rowMenuPopover.contains($event.target))) closeRowMenu(); if (nodeBoundPopover.open && !($refs.nodeBoundPopover && $refs.nodeBoundPopover.contains($event.target))) closeNodeBoundPopover()"
+      @resize.window="if (ctxMenu.open) closeInputContextMenu(); if (rowMenu.open) closeRowMenu(); if (nodeBoundPopover.open) closeNodeBoundPopover()">
 
   <!-- Inline Vector Sprite Sheet: Miniature Flags & Vector Micro-Icons (100% Offline, Zero Emoji) -->
   <svg class="nebula-svg-sprites" aria-hidden="true" width="0" height="0" style="position:absolute; width:0; height:0; overflow:hidden; pointer-events:none;">
@@ -361,7 +361,7 @@
         </div>
         <div class="flex-row" style="gap: 8px; justify-content: center;">
           <h2 class="remote-lock-title">Aether Nebula 远程管理控制台</h2>
-          <span class="version-pill" x-text="'v' + (systemStatus.app_version || '1.4.1')"></span>
+          <span class="version-pill" x-text="'v' + (systemStatus.app_version || '1.5.0')"></span>
         </div>
         <p class="remote-lock-sub">
           当前通过内置 Web 控制台远程接入。验证通过后将签发受保护的 <span class="mono">HttpOnly; SameSite=Strict</span> 会话 Cookie，所有远程 RPC 调用均受白名单与权限边界保护。
@@ -418,7 +418,7 @@
                     class="version-pill version-pill-btn"
                     @click="openUpdaterModal()"
                     :title="hasVisibleAppUpdate() ? ('发现新版本 v' + updateInfo.latest_version + '，点击查看更新') : '点击检查应用更新'">
-              <span x-text="'v' + (systemStatus.app_version || '1.4.1')"></span>
+              <span x-text="'v' + (systemStatus.app_version || '1.5.0')"></span>
               <span class="status-dot green pulse" x-show="hasVisibleAppUpdate()" x-cloak></span>
             </button>
           </div>
@@ -512,6 +512,26 @@
                 <span class="nav-label">订阅管理</span>
               </span>
               <span class="btn-badge" x-text="systemStatus.subscription_count"></span>
+            </button>
+
+            <button type="button" class="nav-item" @click="openNetworkSettingsModal()" :disabled="!systemStatus.vault_mounted" title="配置启动前代理预热与 IP2Location.io 出口检测密钥">
+              <span class="nav-item-main">
+                <span class="nav-icon" aria-hidden="true">
+                  <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+                    <line x1="4" y1="21" x2="4" y2="14"></line>
+                    <line x1="4" y1="10" x2="4" y2="3"></line>
+                    <line x1="12" y1="21" x2="12" y2="12"></line>
+                    <line x1="12" y1="8" x2="12" y2="3"></line>
+                    <line x1="20" y1="21" x2="20" y2="16"></line>
+                    <line x1="20" y1="12" x2="20" y2="3"></line>
+                    <line x1="1" y1="14" x2="7" y2="14"></line>
+                    <line x1="9" y1="8" x2="15" y2="8"></line>
+                    <line x1="17" y1="16" x2="23" y2="16"></line>
+                  </svg>
+                </span>
+                <span class="nav-label">网络与检测设置</span>
+              </span>
+              <span class="status-dot" :class="networkSettingsForm.has_ip2location_api_key ? 'green' : (networkSettingsForm.proxy_warmup_on_launch ? 'slate' : 'amber')" :title="networkSettingsForm.has_ip2location_api_key ? '已配置 IP2Location API Key' : 'IP2Location 免费模式'"></span>
             </button>
 
             <button type="button" class="nav-item" @click="openModsModal()" :disabled="!systemStatus.vault_mounted" title="查看、打开与热重载已安装的 Aether Nebula Mod 扩展">
@@ -1093,6 +1113,16 @@
                           <span class="mono" x-text="p.node_last_ip || '未验真 IP'"></span>
                           <span class="badge mono" :class="latencyBadgeClass(p.node_latency_ms)"
                                 x-text="formatLatency(p.node_latency_ms)"></span>
+                          <button type="button"
+                                  class="ip-badge-clickable"
+                                  x-show="p.node_last_ip || p.node_probe_json || getCachedIpBadges(p, 'node_').length > 0"
+                                  @click.stop="openCachedIpReportForProfile(p)"
+                                  title="点击查看缓存的 IP 环境检测报告">
+                            <template x-for="(b, bi) in getCachedIpBadges(p, 'node_')" :key="bi">
+                              <span class="badge" :class="b.cls" :title="b.title" x-text="b.label"></span>
+                            </template>
+                            <span class="badge badge-slate" x-show="getCachedIpBadges(p, 'node_').length === 0 && (p.node_last_ip || p.node_probe_json)">报告</span>
+                          </button>
                         </div>
                       </div>
                     </template>
@@ -1328,7 +1358,7 @@
                 <div class="field col-span-2">
                   <label class="field-label">
                     <span>绑定代理节点</span>
-                    <span class="field-hint">支持按节点分组筛选与关键词搜索，绑定后独享本地回环端口</span>
+                    <span class="field-hint" x-text="'空闲 ' + unusedNodesCount() + ' / 共 ' + nodes.length + ' 个节点 · 空闲节点优先排序'"></span>
                   </label>
                   <div class="node-selector-wrap">
                     <div class="node-selector-filter-row">
@@ -1343,20 +1373,50 @@
                              class="input"
                              x-model="profileNodeSearch"
                              placeholder="搜索节点名 / 协议 / 国家 / IP...">
+                      <label class="node-selector-unused-toggle" title="仅显示当前未被其他环境占用的空闲节点（编辑时保留当前已绑定节点）">
+                        <input type="checkbox" x-model="profileNodeOnlyUnused">
+                        <span>仅看空闲节点</span>
+                      </label>
                     </div>
                     <select class="select" x-model="profileForm.node_id">
                       <option value="">暂不绑定节点</option>
-                      <template x-if="profileForm.node_id && !isNodeInGroupedOptions(profileForm.node_id, profileNodeGroupFilter, profileNodeSearch)">
-                        <option :value="String(profileForm.node_id)" selected x-text="'当前已绑定: ' + formatNodeById(profileForm.node_id)"></option>
+                      <template x-if="profileForm.node_id && !isNodeInGroupedOptions(profileForm.node_id, profileNodeGroupFilter, profileNodeSearch, null, { onlyUnused: profileNodeOnlyUnused, currentProfileId: profileForm.id, currentNodeId: profileForm.node_id, sortByOccupancy: true })">
+                        <option :value="String(profileForm.node_id)" selected x-text="'当前已绑定: ' + formatNodeById(profileForm.node_id, profileForm.id, true)"></option>
                       </template>
-                      <template x-for="grp in groupedNodeOptions(profileNodeGroupFilter, profileNodeSearch)" :key="grp.key">
+                      <template x-for="grp in groupedNodeOptions(profileNodeGroupFilter, profileNodeSearch, null, { onlyUnused: profileNodeOnlyUnused, currentProfileId: profileForm.id, currentNodeId: profileForm.node_id, sortByOccupancy: true })" :key="grp.key">
                         <optgroup :label="grp.label">
                           <template x-for="n in grp.items" :key="n.id">
-                            <option :value="String(n.id)" :selected="String(n.id) === String(profileForm.node_id)" x-text="formatNodeOption(n)"></option>
+                            <option :value="String(n.id)" :selected="String(n.id) === String(profileForm.node_id)" x-text="formatNodeOption(n, profileForm.id, true)"></option>
                           </template>
                         </optgroup>
                       </template>
                     </select>
+
+                    <!-- Amber Warning Banner when selected node is occupied by OTHER profile(s) -->
+                    <template x-if="selectedProfileNodeConflict()">
+                      <div class="occ-warning-box" role="alert">
+                        <div class="occ-warning-head">
+                          <div class="flex-row" style="gap: 6px;">
+                            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" style="color: var(--warning-text); flex-shrink: 0;">
+                              <path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"></path>
+                              <line x1="12" y1="9" x2="12" y2="13"></line>
+                              <line x1="12" y1="17" x2="12.01" y2="17"></line>
+                            </svg>
+                            <span style="color: var(--warning-text); font-weight: 600;"
+                                  x-text="'注意：该节点已被其他 ' + selectedProfileNodeConflict().others.length + ' 个环境占用（仍可保存复用，但可能增加同 IP 关联风险）'"></span>
+                          </div>
+                          <button type="button" class="btn btn-xs btn-amber" @click="autoPickUnusedNodeForProfile()">自动选空闲节点</button>
+                        </div>
+                        <div class="occ-chip-list">
+                          <template x-for="bp in selectedProfileNodeConflict().others" :key="'pnc-' + bp.id">
+                            <span class="occ-chip" :title="bp.code + ' · ' + bp.name + (bp.group_name ? (' (' + bp.group_name + ')') : '')">
+                              <strong class="mono" x-text="bp.code"></strong>
+                              <span class="occ-chip-name" x-text="bp.name"></span>
+                            </span>
+                          </template>
+                        </div>
+                      </div>
+                    </template>
                   </div>
                 </div>
               </div>
@@ -2067,6 +2127,11 @@
               <button type="button" class="segmented-btn" :class="nodeEngineFilter === 'xray' ? 'active' : ''" @click="nodeEngineFilter = 'xray'">Xray</button>
               <button type="button" class="segmented-btn" :class="nodeEngineFilter === 'mihomo' ? 'active' : ''" @click="nodeEngineFilter = 'mihomo'">Mihomo</button>
             </div>
+            <div class="segmented" role="group" aria-label="节点占用筛选">
+              <button type="button" class="segmented-btn" :class="nodeOccupancyFilter === 'all' ? 'active' : ''" @click="setNodeOccupancyFilter('all')" x-text="'全部 (' + nodes.length + ')'"></button>
+              <button type="button" class="segmented-btn" :class="nodeOccupancyFilter === 'unused' ? 'active' : ''" @click="setNodeOccupancyFilter('unused')" x-text="'空闲 (' + unusedNodesCount() + ')'"></button>
+              <button type="button" class="segmented-btn" :class="nodeOccupancyFilter === 'used' ? 'active' : ''" @click="setNodeOccupancyFilter('used')" x-text="'已占用 (' + usedNodesCount() + ')'"></button>
+            </div>
             <select class="select-sm" x-model="nodeProtocol" aria-label="协议筛选">
               <option value="">全部协议</option>
               <template x-for="code in nodeProtocols" :key="code"><option :value="code" x-text="code.toUpperCase()"></option></template>
@@ -2246,13 +2311,13 @@
                 </div>
                 <select class="select" x-model="nodeEditForm.relay_node_id">
                   <option value="">直连（无前置跳板）</option>
-                  <template x-if="nodeEditForm.relay_node_id && !isNodeInGroupedOptions(nodeEditForm.relay_node_id, relayNodeGroupFilter, relayNodeSearch, editingNode ? editingNode.id : null)">
-                    <option :value="String(nodeEditForm.relay_node_id)" selected x-text="'当前跳板: ' + formatNodeById(nodeEditForm.relay_node_id)"></option>
+                  <template x-if="nodeEditForm.relay_node_id && !isNodeInGroupedOptions(nodeEditForm.relay_node_id, relayNodeGroupFilter, relayNodeSearch, editingNode ? editingNode.id : null, { sortByOccupancy: false })">
+                    <option :value="String(nodeEditForm.relay_node_id)" selected x-text="'当前跳板: ' + formatNodeById(nodeEditForm.relay_node_id, null, false)"></option>
                   </template>
-                  <template x-for="grp in groupedNodeOptions(relayNodeGroupFilter, relayNodeSearch, editingNode ? editingNode.id : null)" :key="'relay-' + grp.key">
+                  <template x-for="grp in groupedNodeOptions(relayNodeGroupFilter, relayNodeSearch, editingNode ? editingNode.id : null, { sortByOccupancy: false })" :key="'relay-' + grp.key">
                     <optgroup :label="grp.label">
                       <template x-for="cand in grp.items" :key="cand.id">
-                        <option :value="String(cand.id)" :selected="String(cand.id) === String(nodeEditForm.relay_node_id)" x-text="formatNodeOption(cand)"></option>
+                        <option :value="String(cand.id)" :selected="String(cand.id) === String(nodeEditForm.relay_node_id)" x-text="formatNodeOption(cand, null, false)"></option>
                       </template>
                     </optgroup>
                   </template>
@@ -2297,6 +2362,7 @@
                 <th>出口 IP / 地区</th>
                 <th>时区 / 延迟</th>
                 <th>链式代理</th>
+                <th>绑定环境</th>
                 <th style="text-align: right;">操作</th>
               </tr>
             </thead>
@@ -2328,6 +2394,11 @@
                   <td>
                     <div class="mono text-sm" x-text="n.last_ip || '未检测'"></div>
                     <div class="text-xs text-secondary" x-text="[n.last_country, n.last_city].filter(Boolean).join(' · ') || '-'"></div>
+                    <div class="ip-badge-row" style="margin-top: 3px;" x-show="getCachedIpBadges(n, 'last_').length > 0">
+                      <template x-for="(b, bi) in getCachedIpBadges(n, 'last_')" :key="bi">
+                        <span class="badge" :class="b.cls" :title="b.title" x-text="b.label"></span>
+                      </template>
+                    </div>
                   </td>
                   <td>
                     <div class="mono text-xs text-secondary" x-text="n.last_timezone || '-'"></div>
@@ -2342,6 +2413,27 @@
                       <span class="badge badge-sky" x-show="n.chain_socks_json && String(n.chain_socks_json).trim()">链式住宅</span>
                       <span class="text-xs text-muted" x-show="!n.relay_node_id && (!n.chain_socks_json || !String(n.chain_socks_json).trim())">单跳直出</span>
                     </div>
+                  </td>
+                  <td>
+                    <template x-if="Number(n.bound_profile_count || 0) === 0">
+                      <span class="badge badge-slate">空闲</span>
+                    </template>
+                    <template x-if="Number(n.bound_profile_count || 0) > 0">
+                      <div class="occ-chip-list">
+                        <template x-for="bp in getNodeBoundProfiles(n).slice(0, 2)" :key="'nbp-' + n.id + '-' + bp.id">
+                          <span class="occ-chip" :title="bp.code + ' · ' + bp.name + (bp.group_name ? (' (' + bp.group_name + ')') : '')">
+                            <strong class="mono" x-text="bp.code"></strong>
+                            <span class="occ-chip-name" x-text="bp.name"></span>
+                          </span>
+                        </template>
+                        <button type="button"
+                                class="occ-chip-more mono"
+                                x-show="getNodeBoundProfiles(n).length > 2"
+                                :title="formatBoundProfilesTooltip(n)"
+                                @click.stop="openNodeBoundPopover($event, n)"
+                                x-text="'+' + (getNodeBoundProfiles(n).length - 2)"></button>
+                      </div>
+                    </template>
                   </td>
                   <td>
                     <div class="row-actions">
@@ -2524,6 +2616,21 @@
       </div>
       <div class="modal-body">
         <p style="margin: 0 0 12px; color: var(--text-secondary);" x-text="deleteTarget.message"></p>
+        <div class="occ-warning-box"
+             style="margin-bottom: 12px;"
+             x-show="deleteTarget.type === 'node' && deleteTarget.affectedProfiles && deleteTarget.affectedProfiles.length > 0"
+             x-cloak>
+          <div class="text-xs font-semibold" style="color: var(--warning-text);"
+               x-text="'受影响的绑定环境（共 ' + (deleteTarget.affectedProfiles ? deleteTarget.affectedProfiles.length : 0) + ' 个，删除后将自动解绑）：'"></div>
+          <div class="occ-chip-list">
+            <template x-for="bp in (deleteTarget.affectedProfiles || [])" :key="'del-bp-' + bp.id">
+              <span class="occ-chip" :title="bp.code + ' · ' + bp.name">
+                <strong class="mono" x-text="bp.code"></strong>
+                <span class="occ-chip-name" x-text="bp.name"></span>
+              </span>
+            </template>
+          </div>
+        </div>
         <label class="checkbox-row" x-show="deleteTarget.type === 'profile'">
           <input type="checkbox" x-model="deleteTarget.deleteDataDir">
           <span class="text-sm text-rose">同时永久删除加密盘上的浏览器数据目录 (profiles/<span class="mono" x-text="deleteTarget.code"></span>)</span>
@@ -4451,7 +4558,7 @@
       <div class="modal-header">
         <div class="flex-row" style="gap: 8px; flex-wrap: wrap;">
           <div class="modal-title">应用版本与自动更新</div>
-          <span class="badge badge-slate mono" x-text="'当前 v' + (updaterConfig.current_version || systemStatus.app_version || '1.4.1')"></span>
+          <span class="badge badge-slate mono" x-text="'当前 v' + (updaterConfig.current_version || systemStatus.app_version || '1.5.0')"></span>
           <span class="badge badge-sky mono" x-text="(updaterConfig.host_os || systemStatus.host_os || 'windows') + ' / ' + (updaterConfig.arch || 'x64')"></span>
         </div>
         <button type="button" class="modal-close" aria-label="关闭对话框" @click="closeUpdaterModal()" :disabled="updaterApplying">&times;</button>
@@ -4471,7 +4578,7 @@
                 <span class="badge badge-slate" style="margin-left: 6px;" x-show="updateInfo.ignored">已忽略</span>
               </div>
               <div class="font-semibold" x-show="updateInfo && !updateInfo.has_update">
-                当前已是最新版本（<span class="mono" x-text="'v' + (updateInfo.latest_version || updaterConfig.current_version || '1.4.1')"></span>）
+                当前已是最新版本（<span class="mono" x-text="'v' + (updateInfo.latest_version || updaterConfig.current_version || '1.5.0')"></span>）
               </div>
               <div class="text-xs" style="margin-top: 3px; opacity: 0.9;" x-show="updateInfo && updateInfo.published_at" x-text="'发布时间：' + formatShortTime(updateInfo.published_at) + (updateInfo.release_name ? (' · ' + updateInfo.release_name) : '')"></div>
             </div>
@@ -4754,24 +4861,122 @@
             </div>
 
             <div class="field" x-show="batchActionModal.node_mode === 'single'">
-              <label class="field-label">选择目标代理节点</label>
-              <select class="select" x-model="batchActionModal.node_id">
-                <option value="">请选择代理节点...</option>
-                <template x-for="n in nodes" :key="'bn-n-' + n.id">
-                  <option :value="String(n.id)" x-text="(n.name || ('节点 #' + n.id)) + ' [' + (n.protocol || '') + '] ' + (n.host || '')"></option>
+              <label class="field-label">
+                <span>选择目标代理节点</span>
+                <span class="field-hint" x-text="'空闲 ' + unusedNodesCount() + ' / 共 ' + nodes.length + ' 个节点 · 空闲节点优先排序'"></span>
+              </label>
+              <div class="node-selector-wrap">
+                <div class="node-selector-filter-row">
+                  <select class="select-sm" x-model="batchActionModal.node_group_filter" aria-label="按节点分组筛选">
+                    <option value="">全部节点分组</option>
+                    <option value="-1">未分组</option>
+                    <template x-for="ng in nodeGroups" :key="'bn-fng-' + ng.id">
+                      <option :value="String(ng.id)" x-text="ng.name + ' (' + ng.node_count + ')'"></option>
+                    </template>
+                  </select>
+                  <input type="text"
+                         class="input"
+                         x-model="batchActionModal.node_search"
+                         placeholder="搜索节点名 / 协议 / 国家 / IP...">
+                  <label class="node-selector-unused-toggle" title="仅显示未被任何环境占用的空闲节点">
+                    <input type="checkbox" x-model="batchActionModal.node_only_unused">
+                    <span>仅看空闲节点</span>
+                  </label>
+                </div>
+                <select class="select" x-model="batchActionModal.node_id">
+                  <option value="">请选择代理节点...</option>
+                  <template x-if="batchActionModal.node_id && !isNodeInGroupedOptions(batchActionModal.node_id, batchActionModal.node_group_filter, batchActionModal.node_search, null, { onlyUnused: batchActionModal.node_only_unused, currentNodeId: batchActionModal.node_id, sortByOccupancy: true })">
+                    <option :value="String(batchActionModal.node_id)" selected x-text="'当前已选: ' + formatNodeById(batchActionModal.node_id, null, true)"></option>
+                  </template>
+                  <template x-for="grp in groupedNodeOptions(batchActionModal.node_group_filter, batchActionModal.node_search, null, { onlyUnused: batchActionModal.node_only_unused, currentNodeId: batchActionModal.node_id, sortByOccupancy: true })" :key="'bn-grp-' + grp.key">
+                    <optgroup :label="grp.label">
+                      <template x-for="n in grp.items" :key="'bn-n-' + n.id">
+                        <option :value="String(n.id)" :selected="String(n.id) === String(batchActionModal.node_id)" x-text="formatNodeOption(n, null, true)"></option>
+                      </template>
+                    </optgroup>
+                  </template>
+                </select>
+
+                <!-- Amber Warning Banner if selected single node is already occupied -->
+                <template x-if="selectedBatchSingleNodeConflict()">
+                  <div class="occ-warning-box" role="alert">
+                    <div class="occ-warning-head">
+                      <div class="flex-row" style="gap: 6px;">
+                        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" style="color: var(--warning-text); flex-shrink: 0;">
+                          <path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"></path>
+                          <line x1="12" y1="9" x2="12" y2="13"></line>
+                          <line x1="12" y1="17" x2="12.01" y2="17"></line>
+                        </svg>
+                        <span style="color: var(--warning-text); font-weight: 600;"
+                              x-text="'注意：该节点已被 ' + selectedBatchSingleNodeConflict().bound.length + ' 个环境占用（仍可继续分配共享）'"></span>
+                      </div>
+                      <button type="button" class="btn btn-xs btn-amber" @click="autoPickUnusedNodeForBatch()">自动选空闲节点</button>
+                    </div>
+                    <div class="occ-chip-list">
+                      <template x-for="bp in selectedBatchSingleNodeConflict().bound" :key="'bnc-' + bp.id">
+                        <span class="occ-chip" :title="bp.code + ' · ' + bp.name">
+                          <strong class="mono" x-text="bp.code"></strong>
+                          <span class="occ-chip-name" x-text="bp.name"></span>
+                        </span>
+                      </template>
+                    </div>
+                  </div>
                 </template>
-              </select>
+              </div>
             </div>
 
-            <div class="field" x-show="batchActionModal.node_mode === 'group_sequential' || batchActionModal.node_mode === 'group_random'">
-              <label class="field-label">选择节点池来源分组</label>
-              <select class="select" x-model="batchActionModal.node_group_id">
-                <option value="">全部节点池（所有节点）</option>
-                <option value="0">未分组节点</option>
-                <template x-for="ng in nodeGroups" :key="'bn-ng-' + ng.id">
-                  <option :value="String(ng.id)" x-text="ng.name + ' (' + (ng.node_count || 0) + ' 个节点)'"></option>
-                </template>
-              </select>
+            <div class="form-stack" x-show="batchActionModal.node_mode === 'group_sequential' || batchActionModal.node_mode === 'group_random'">
+              <div class="field">
+                <label class="field-label">选择节点池来源分组</label>
+                <select class="select" x-model="batchActionModal.node_group_id">
+                  <option value="">全部节点池（所有节点）</option>
+                  <option value="0">未分组节点</option>
+                  <template x-for="ng in nodeGroups" :key="'bn-ng-' + ng.id">
+                    <option :value="String(ng.id)" x-text="ng.name + ' (' + (ng.node_count || 0) + ' 个节点)'"></option>
+                  </template>
+                </select>
+              </div>
+
+              <div class="batch-pool-summary">
+                <span>
+                  待分配 <strong class="mono" style="color: var(--text-primary);" x-text="batchAssignPoolStats().targetCount"></strong> 个 · 节点池共 <strong class="mono" style="color: var(--text-primary);" x-text="batchAssignPoolStats().totalNodes"></strong> 个（其中 <strong class="mono" :class="batchAssignPoolStats().unusedNodes >= batchAssignPoolStats().targetCount ? 'text-emerald' : 'text-amber'" x-text="batchAssignPoolStats().unusedNodes"></strong> 个空闲）
+                </span>
+              </div>
+
+              <div class="alert alert-amber"
+                   style="margin: 0;"
+                   x-show="batchActionModal.only_unused && batchAssignPoolStats().unusedNodes < batchAssignPoolStats().targetCount"
+                   x-cloak>
+                <div class="text-xs"
+                     x-text="'当前空闲节点数量不足（缺口 ' + (batchAssignPoolStats().targetCount - batchAssignPoolStats().unusedNodes) + ' 个），开启严格禁止重复后，超出部分环境将安全跳过并在结果报告中列出。'"></div>
+              </div>
+
+              <div class="seq-group">
+                <label class="seq-row" style="cursor: pointer;">
+                  <div class="seq-row-main">
+                    <div class="seq-row-text">
+                      <div class="seq-row-title">优先分配空闲节点</div>
+                      <div class="seq-row-desc">优先分配尚未被任何环境占用的节点，其余再按当前占用数最少均衡分配</div>
+                    </div>
+                  </div>
+                  <input type="checkbox"
+                         style="width:16px; height:16px; accent-color:var(--accent);"
+                         x-model="batchActionModal.prefer_unused"
+                         :disabled="batchActionModal.only_unused">
+                </label>
+                <label class="seq-row" style="cursor: pointer;">
+                  <div class="seq-row-main">
+                    <div class="seq-row-text">
+                      <div class="seq-row-title">严格禁止重复（空闲不足则跳过剩余）</div>
+                      <div class="seq-row-desc">仅分配 0 占用的全新空闲节点；当空闲节点耗尽时，剩余环境保持原状并计入跳过明细</div>
+                    </div>
+                  </div>
+                  <input type="checkbox"
+                         style="width:16px; height:16px; accent-color:var(--accent);"
+                         x-model="batchActionModal.only_unused"
+                         @change="if (batchActionModal.only_unused) batchActionModal.prefer_unused = true">
+                </label>
+              </div>
               <span class="field-hint">将自动为尚未分配本地端口的环境分配专属 SOCKS5 端口并重载代理网关。</span>
             </div>
 
@@ -4905,7 +5110,7 @@
           <span class="sync-stat-chip">总计 <strong x-text="batchResultModal.summary ? batchResultModal.summary.total : 0"></strong></span>
           <span class="sync-stat-chip">成功 <strong class="text-emerald" x-text="batchResultModal.summary ? batchResultModal.summary.succeeded : 0"></strong></span>
           <span class="sync-stat-chip">失败 <strong class="text-rose" x-text="batchResultModal.summary ? batchResultModal.summary.failed : 0"></strong></span>
-          <span class="sync-stat-chip" x-show="batchResultModal.summary && batchResultModal.summary.skipped > 0">跳过 <strong x-text="batchResultModal.summary ? batchResultModal.summary.skipped : 0"></strong></span>
+          <span class="sync-stat-chip" x-show="batchResultModal.summary && ((batchResultModal.summary.skipped_count || batchResultModal.summary.skipped || 0) > 0)">跳过 <strong class="text-amber" x-text="batchResultModal.summary ? (batchResultModal.summary.skipped_count ?? batchResultModal.summary.skipped ?? 0) : 0"></strong></span>
         </div>
 
         <div class="alert alert-emerald" x-show="batchResultModal.summary && batchResultModal.summary.output_dir" style="margin: 0;">
@@ -4916,15 +5121,34 @@
 
         <div class="batch-result-list">
           <template x-for="(item, rIdx) in (batchResultModal.summary && batchResultModal.summary.results ? batchResultModal.summary.results : [])" :key="rIdx">
-            <div class="batch-result-row" :class="item.ok ? '' : 'is-fail'">
+            <div class="batch-result-row"
+                 :class="[item.skipped ? 'is-skip' : (item.ok ? '' : 'is-fail'), extractProbeDataFromBatchItem(item) ? 'is-clickable' : ''].filter(Boolean).join(' ')"
+                 @click="if (extractProbeDataFromBatchItem(item)) openIpReportFromBatchItem(item)">
               <div style="min-width: 0; flex: 1;">
                 <div class="flex-row" style="gap: 6px; flex-wrap: wrap;">
                   <strong class="mono" x-text="item.code || ('#' + item.profile_id)"></strong>
-                  <span class="badge" :class="item.ok ? (item.skipped ? 'badge-slate' : 'badge-emerald') : 'badge-rose'" x-text="item.ok ? (item.skipped ? '已跳过' : '成功') : '失败'"></span>
+                  <span class="badge"
+                        :class="item.skipped ? 'badge-amber' : (item.ok ? 'badge-emerald' : 'badge-rose')"
+                        x-text="item.skipped ? '已跳过' : (item.ok ? '成功' : '失败')"></span>
+                  <template x-if="extractProbeDataFromBatchItem(item)">
+                    <span class="ip-badge-row">
+                      <span class="badge"
+                            :class="ipTypeBadgeClass(extractProbeDataFromBatchItem(item).ip_type)"
+                            x-text="ipTypeLabel(extractProbeDataFromBatchItem(item).ip_type)"></span>
+                      <span class="badge"
+                            :class="riskLevelBadgeClass(extractProbeDataFromBatchItem(item).risk_level)"
+                            x-text="riskLevelLabel(extractProbeDataFromBatchItem(item).risk_level)"></span>
+                    </span>
+                  </template>
                 </div>
-                <div class="text-xs text-rose" style="margin-top: 3px;" x-show="!item.ok && item.error" x-text="item.error"></div>
-                <div class="text-xs text-secondary mono" style="margin-top: 3px;" x-show="item.ok && batchResultItemMeta(item)" x-text="batchResultItemMeta(item)"></div>
+                <div class="text-xs" :class="item.skipped ? 'text-amber' : 'text-rose'" style="margin-top: 3px;" x-show="(!item.ok || item.skipped) && (item.error || item.reason)" x-text="item.error || item.reason"></div>
+                <div class="text-xs text-secondary mono" style="margin-top: 3px;" x-show="item.ok && !item.skipped && batchResultItemMeta(item)" x-text="batchResultItemMeta(item)"></div>
               </div>
+              <button type="button"
+                      class="btn btn-xs"
+                      style="flex-shrink: 0;"
+                      x-show="extractProbeDataFromBatchItem(item)"
+                      @click.stop="openIpReportFromBatchItem(item)">详情</button>
             </div>
           </template>
         </div>
@@ -4952,6 +5176,11 @@
                 :disabled="!rowMenu.profile.node_id || isBusy('probe', rowMenu.profile.id)"
                 @click="const t = rowMenu.profile; closeRowMenu(); probeProfile(t)">
           <span>测速 / 同步时区</span>
+        </button>
+        <button type="button" class="row-menu-item" role="menuitem"
+                x-show="rowMenu.profile.node_id && (rowMenu.profile.node_last_ip || rowMenu.profile.node_probe_json)"
+                @click="const t = rowMenu.profile; closeRowMenu(); openCachedIpReportForProfile(t)">
+          <span>查看 IP 检测报告</span>
         </button>
         <button type="button" class="row-menu-item" role="menuitem"
                 x-show="!isRowActionPinned('edit')"
@@ -5002,6 +5231,323 @@
                 @click="const t = rowMenu.profile; closeRowMenu(); confirmDelete('profile', t)">
           <span>删除环境</span>
         </button>
+      </div>
+    </template>
+  </div>
+
+  <!-- ==================== MODAL P: NETWORK & PROBE SETTINGS (MODULE 2.2 & 3.2) ==================== -->
+  <div class="modal-backdrop" x-show="modals.networkSettings" x-cloak :class="{ 'modal-above-report': modals.ipReport }" @mousedown="onBackdropPointerDown($event, $el)" @mouseup="onBackdropPointerUp($event, $el)" @click.self="if (consumeBackdropClick($el) && !savingNetworkSettings) modals.networkSettings = false">
+    <div class="modal-card" style="max-width: 580px;" role="dialog" aria-modal="true" aria-label="网络与检测设置">
+      <div class="modal-header">
+        <div class="flex-row" style="gap: 8px; align-items: center;">
+          <div class="modal-title">网络与检测设置</div>
+          <span class="badge"
+                :class="networkSettingsForm.has_ip2location_api_key ? 'badge-emerald' : 'badge-slate'"
+                x-text="networkSettingsForm.has_ip2location_api_key ? 'IP2Location Key 已配置' : 'IP2Location 免费模式'"></span>
+        </div>
+        <button type="button" class="modal-close" aria-label="关闭对话框" @click="if (!savingNetworkSettings) modals.networkSettings = false">&times;</button>
+      </div>
+
+      <div class="modal-body form-stack">
+        <div class="loading-line" x-show="networkSettingsLoading"><i class="spinner"></i> 正在读取网络设置…</div>
+
+        <section class="seq-section">
+          <div class="seq-section-head">
+            <div class="seq-section-title">启动前代理通道预热</div>
+            <div class="seq-section-sub">提前建立代理通道连接与握手缓存，加速首屏加载</div>
+          </div>
+          <div class="seq-group">
+            <div class="seq-row">
+              <div class="seq-row-main">
+                <div class="seq-row-text">
+                  <div class="seq-row-title">启动环境前预热代理通道</div>
+                  <div class="seq-row-desc">启动浏览器前经专属本地代理做轻量预热（上限 2.5s，失败不阻断启动），降低 Cloudflare 首屏冷启动时延。</div>
+                </div>
+              </div>
+              <label class="seq-switch" aria-label="启动环境前预热代理通道">
+                <input type="checkbox" x-model="networkSettingsForm.proxy_warmup_on_launch" :disabled="savingNetworkSettings">
+                <span class="seq-switch-track"></span>
+              </label>
+            </div>
+          </div>
+        </section>
+
+        <section class="seq-section">
+          <div class="seq-section-head">
+            <div class="seq-section-title">IP2Location.io 出口质量检测</div>
+            <div class="seq-section-sub">所有出口检测均严格经由对应环境专属本地 SOCKS5 通道执行，绝不暴露宿主机 IP</div>
+          </div>
+          <div class="seq-group">
+            <div class="seq-row-stack">
+              <div class="field">
+                <label class="field-label">
+                  <span>IP2Location.io API Key（可选，留空使用免费模式）</span>
+                  <span class="badge badge-emerald mono" x-show="networkSettingsForm.has_ip2location_api_key" x-text="'已配置: ' + (networkSettingsForm.ip2location_api_key_masked || '****')"></span>
+                </label>
+                <div class="flex-row" style="gap: 6px;">
+                  <input type="password"
+                         class="input mono"
+                         style="flex: 1;"
+                         autocomplete="off"
+                         x-model="networkSettingsForm.ip2location_api_key"
+                         :disabled="savingNetworkSettings"
+                         :placeholder="networkSettingsForm.has_ip2location_api_key ? ('已配置: ' + (networkSettingsForm.ip2location_api_key_masked || '****') + '（留空保持不变）') : '留空使用 ip2location.io 免费模式，或输入 API Key'">
+                  <button type="button"
+                          class="btn btn-sm btn-danger"
+                          x-show="networkSettingsForm.has_ip2location_api_key"
+                          @click="clearIp2LocationApiKey()"
+                          :disabled="savingNetworkSettings">清除 Key</button>
+                </div>
+                <span class="field-hint">配置 ip2location.io 密钥可获得更完整的 usage_type（ISP / DCH / MOB）与代理风险识别字段；密钥仅保存在本地数据库且永不回显明文。</span>
+              </div>
+            </div>
+          </div>
+        </section>
+      </div>
+
+      <div class="modal-footer">
+        <button type="button" class="btn" @click="modals.networkSettings = false" :disabled="savingNetworkSettings">关闭</button>
+        <button type="button" class="btn btn-primary" @click="saveNetworkSettings()" :disabled="savingNetworkSettings || networkSettingsLoading">
+          <i class="spinner" x-show="savingNetworkSettings"></i>
+          <span x-text="savingNetworkSettings ? '保存中...' : '保存网络设置'"></span>
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== MODAL Q: IP ENVIRONMENT INSPECTION REPORT (MODULE 3.3) ==================== -->
+  <div class="modal-backdrop" x-show="modals.ipReport" x-cloak :class="{ 'modal-above-batch': batchResultModal.open }" @mousedown="onBackdropPointerDown($event, $el)" @mouseup="onBackdropPointerUp($event, $el)" @click.self="if (consumeBackdropClick($el) && !ipReport.loading && !ipReport.syncing) modals.ipReport = false">
+    <div class="modal-card modal-lg" style="max-width: 720px; width: 94vw;" role="dialog" aria-modal="true" aria-label="IP 环境检测报告">
+      <div class="modal-header">
+        <div class="flex-row" style="gap: 8px; flex-wrap: wrap; align-items: center;">
+          <div class="modal-title">IP 环境检测报告</div>
+          <span class="badge badge-blue mono" x-show="ipReport.profile_code" x-text="ipReport.profile_code"></span>
+          <span class="text-sm text-secondary" x-show="ipReport.profile_name" x-text="ipReport.profile_name"></span>
+          <span class="badge"
+                x-show="ipReport.data && ipReport.data.risk_level"
+                :class="riskLevelBadgeClass(ipReport.data && ipReport.data.risk_level)"
+                x-text="riskLevelLabel(ipReport.data && ipReport.data.risk_level)"></span>
+        </div>
+        <div class="flex-row" style="gap: 6px;">
+          <button type="button" class="btn btn-xs" @click="openNetworkSettingsModal()" title="配置代理预热与 IP2Location.io API Key">检测设置</button>
+          <button type="button" class="modal-close" aria-label="关闭对话框" @click="if (!ipReport.loading && !ipReport.syncing) modals.ipReport = false">&times;</button>
+        </div>
+      </div>
+
+      <div class="modal-body form-stack" style="max-height: 74vh; overflow-y: auto;" x-show="ipReport.data">
+        <div class="loading-line" x-show="ipReport.loading || ipReport.syncing">
+          <i class="spinner"></i>
+          <span x-text="ipReport.syncing ? '正在经环境专属代理重新检测并同步时区与语言…' : '正在经环境专属代理重新检测出口 IP…'"></span>
+        </div>
+
+        <!-- Hero Exit IP & Type / Risk Pills -->
+        <div class="ip-report-hero">
+          <div style="display: flex; flex-direction: column; gap: 4px; min-width: 0;">
+            <div class="flex-row" style="gap: 8px; flex-wrap: wrap;">
+              <span class="ip-report-ip mono selectable" x-text="(ipReport.data && ipReport.data.ip) || '-'"></span>
+              <button type="button"
+                      class="btn btn-xs"
+                      x-show="ipReport.data && ipReport.data.ip"
+                      @click="copyTextToClipboard(ipReport.data.ip, '已复制出口 IP')">复制 IP</button>
+            </div>
+            <div class="flex-row text-sm text-secondary" style="gap: 6px; flex-wrap: wrap;">
+              <span x-text="[ipReport.data && ipReport.data.country, ipReport.data && ipReport.data.region, ipReport.data && ipReport.data.city].filter(Boolean).join(' · ') || '未知地区'"></span>
+              <span class="badge badge-slate mono" x-show="ipReport.data && ipReport.data.country_code" x-text="ipReport.data && ipReport.data.country_code"></span>
+              <span class="text-xs text-muted" x-show="ipReport.node_name" x-text="'节点: ' + ipReport.node_name"></span>
+            </div>
+          </div>
+
+          <div class="ip-badge-row" style="justify-content: flex-end;">
+            <span class="badge"
+                  :class="ipTypeBadgeClass(ipReport.data && ipReport.data.ip_type)"
+                  x-text="'类型: ' + ipTypeLabel(ipReport.data && ipReport.data.ip_type)"></span>
+            <span class="badge badge-slate mono"
+                  x-show="ipReport.data && ipReport.data.usage_type"
+                  x-text="ipReport.data && ipReport.data.usage_type"
+                  title="IP2Location 用途分类 (usage_type)"></span>
+            <span class="badge"
+                  x-show="ipReport.data && ipReport.data.is_hosting !== null && ipReport.data.is_hosting !== undefined"
+                  :class="ipReport.data && ipReport.data.is_hosting ? 'badge-rose' : 'badge-emerald'"
+                  x-text="ipReport.data && ipReport.data.is_hosting ? '机房托管 (Hosting)' : '非机房托管'"></span>
+            <span class="badge"
+                  x-show="ipReport.data && ipReport.data.is_proxy !== null && ipReport.data.is_proxy !== undefined"
+                  :class="ipReport.data && ipReport.data.is_proxy ? 'badge-amber' : 'badge-emerald'"
+                  x-text="ipReport.data && ipReport.data.is_proxy ? '代理标记 (Proxy)' : '无公开代理标记'"></span>
+            <span class="badge mono"
+                  x-show="ipReport.data && ipReport.data.fraud_score !== null && ipReport.data.fraud_score !== undefined"
+                  :class="Number(ipReport.data && ipReport.data.fraud_score) >= 75 ? 'badge-rose' : (Number(ipReport.data && ipReport.data.fraud_score) >= 40 ? 'badge-amber' : 'badge-emerald')"
+                  x-text="'风险分 ' + (ipReport.data && ipReport.data.fraud_score)"></span>
+          </div>
+        </div>
+
+        <!-- Risk Reasons / Clean Pass Alert -->
+        <div class="alert"
+             :class="(ipReport.data && ipReport.data.risk_level === 'high') ? 'alert-rose' : ((ipReport.data && ipReport.data.risk_level === 'medium') ? 'alert-amber' : 'alert-emerald')"
+             style="margin: 0; flex-direction: column; align-items: stretch; gap: 4px;">
+          <div class="flex-row" style="gap: 6px; font-weight: 600;">
+            <span x-text="(ipReport.data && ipReport.data.risk_level === 'high') ? '高风险环境预警' : ((ipReport.data && ipReport.data.risk_level === 'medium') ? '中等风险提示' : '低风险出口环境')"></span>
+          </div>
+          <template x-if="ipReport.data && Array.isArray(ipReport.data.risk_reasons) && ipReport.data.risk_reasons.length > 0">
+            <ul class="ip-report-reasons">
+              <template x-for="(reason, ridx) in ipReport.data.risk_reasons" :key="ridx">
+                <li x-text="reason"></li>
+              </template>
+            </ul>
+          </template>
+          <template x-if="!ipReport.data || !Array.isArray(ipReport.data.risk_reasons) || ipReport.data.risk_reasons.length === 0">
+            <div class="text-xs">未检出明显机房托管、公开代理或时区语言错配问题，适合日常隔离访问。</div>
+          </template>
+        </div>
+
+        <!-- Structured Details Grid -->
+        <div class="ip-report-grid">
+          <!-- Card 1: ASN & ISP -->
+          <div class="ip-report-card">
+            <div class="ip-report-card-title">ASN 与运营商归属</div>
+            <div class="ip-report-kv">
+              <span class="ip-report-kv-label">ASN</span>
+              <span class="ip-report-kv-val mono selectable" x-text="(ipReport.data && ipReport.data.asn) || '-'"></span>
+            </div>
+            <div class="ip-report-kv">
+              <span class="ip-report-kv-label">ISP / 运营商</span>
+              <span class="ip-report-kv-val selectable" x-text="(ipReport.data && (ipReport.data.isp || ipReport.data.as_org)) || '-'"></span>
+            </div>
+            <div class="ip-report-kv">
+              <span class="ip-report-kv-label">组织 (Org)</span>
+              <span class="ip-report-kv-val selectable" x-text="(ipReport.data && (ipReport.data.org || ipReport.data.as_org)) || '-'"></span>
+            </div>
+            <div class="ip-report-kv" x-show="ipReport.data && ipReport.data.proxy_type">
+              <span class="ip-report-kv-label">代理子类</span>
+              <span class="ip-report-kv-val mono" x-text="ipReport.data && ipReport.data.proxy_type"></span>
+            </div>
+          </div>
+
+          <!-- Card 2: Cloudflare Edge & Sources -->
+          <div class="ip-report-card">
+            <div class="ip-report-card-title">Cloudflare 边缘与延迟</div>
+            <div class="ip-report-kv">
+              <span class="ip-report-kv-label">Cloudflare 边缘节点 (Colo)</span>
+              <span class="ip-report-kv-val mono" x-text="(ipReport.data && ipReport.data.cf_colo) || '-'"></span>
+            </div>
+            <div class="ip-report-kv">
+              <span class="ip-report-kv-label">实测延迟 (CF / 综合)</span>
+              <span class="ip-report-kv-val">
+                <span class="badge mono"
+                      :class="latencyBadgeClass(ipReport.data && (ipReport.data.cf_latency_ms ?? ipReport.data.latency_ms))"
+                      x-text="formatLatency(ipReport.data && (ipReport.data.cf_latency_ms ?? ipReport.data.latency_ms))"></span>
+              </span>
+            </div>
+            <div class="ip-report-kv">
+              <span class="ip-report-kv-label">检测数据源</span>
+              <span class="ip-report-kv-val">
+                <span class="ip-badge-row" style="justify-content: flex-end;">
+                  <template x-for="(src, sidx) in ((ipReport.data && ipReport.data.sources_used) || [])" :key="sidx">
+                    <span class="badge badge-slate mono" x-text="src"></span>
+                  </template>
+                  <span class="text-xs text-muted" x-show="!ipReport.data || !ipReport.data.sources_used || ipReport.data.sources_used.length === 0">-</span>
+                </span>
+              </span>
+            </div>
+            <div class="ip-report-kv" x-show="ipReport.data && ipReport.data.probed_at">
+              <span class="ip-report-kv-label">检测时间</span>
+              <span class="ip-report-kv-val mono text-muted" x-text="formatShortTime(ipReport.data && ipReport.data.probed_at)"></span>
+            </div>
+          </div>
+
+          <!-- Card 3: Timezone & Language Alignment -->
+          <div class="ip-report-card" style="grid-column: 1 / -1;">
+            <div class="ip-report-card-title">时区与语言一致性校验</div>
+            <div class="ip-report-kv">
+              <span class="ip-report-kv-label">
+                时区匹配
+                <span class="badge"
+                      style="margin-left: 6px;"
+                      :class="ipReport.data && ipReport.data.timezone_match === true ? 'badge-emerald' : (ipReport.data && ipReport.data.timezone_match === false ? 'badge-amber' : 'badge-slate')"
+                      x-text="ipReport.data && ipReport.data.timezone_match === true ? '一致' : (ipReport.data && ipReport.data.timezone_match === false ? '不匹配' : '未比对')"></span>
+              </span>
+              <span class="ip-report-kv-val mono text-xs">
+                <span>检测: <strong x-text="(ipReport.data && ipReport.data.timezone) || '-'"></strong></span>
+                <span class="text-muted"> / </span>
+                <span>当前环境: <strong x-text="ipReport.profile_timezone || (ipReport.data && ipReport.data.timezone) || '-'"></strong></span>
+              </span>
+            </div>
+            <div class="ip-report-kv">
+              <span class="ip-report-kv-label">
+                语言匹配
+                <span class="badge"
+                      style="margin-left: 6px;"
+                      :class="ipReport.data && ipReport.data.lang_match === true ? 'badge-emerald' : (ipReport.data && ipReport.data.lang_match === false ? 'badge-amber' : 'badge-slate')"
+                      x-text="ipReport.data && ipReport.data.lang_match === true ? '一致' : (ipReport.data && ipReport.data.lang_match === false ? '不匹配' : '未比对')"></span>
+              </span>
+              <span class="ip-report-kv-val mono text-xs">
+                <span>建议: <strong x-text="(ipReport.data && ipReport.data.expected_lang) || '-'"></strong></span>
+                <span class="text-muted"> / </span>
+                <span>当前环境: <strong x-text="ipReport.profile_lang || (ipReport.data && ipReport.data.lang) || '-'"></strong></span>
+              </span>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="modal-footer ip-report-footer">
+        <div class="ip-report-footer-group">
+          <button type="button"
+                  class="btn btn-sm btn-primary"
+                  @click="syncIpReportTimezoneLang()"
+                  :disabled="ipReport.loading || ipReport.syncing || !ipReport.profile_id">
+            <i class="spinner" x-show="ipReport.syncing"></i>
+            <span x-text="ipReport.syncing ? '同步中...' : '一键同步时区与语言'"></span>
+          </button>
+          <button type="button"
+                  class="btn btn-sm"
+                  @click="reprobeIpReport()"
+                  :disabled="ipReport.loading || ipReport.syncing || !ipReport.profile_id">
+            <i class="spinner" x-show="ipReport.loading"></i>
+            <span x-text="ipReport.loading ? '检测中...' : '重新检测'"></span>
+          </button>
+          <button type="button"
+                  class="btn btn-sm"
+                  @click="copyIpReportSummary()"
+                  :disabled="!ipReport.data">复制报告</button>
+        </div>
+        <button type="button"
+                class="btn btn-sm btn-sky"
+                @click="openIp2LocationInIsolatedBrowser()"
+                :disabled="ipReport.openingIp2Loc || !ipReport.profile_id || !(ipReport.data && ipReport.data.ip)"
+                title="严格在当前隔离浏览器内打开 ip2location.com 出口核验详情，绝不调用宿主机浏览器">
+          <i class="spinner" x-show="ipReport.openingIp2Loc"></i>
+          <span x-text="ipReport.openingIp2Loc ? '正在隔离环境打开...' : '在当前隔离浏览器打开 ip2location.com 详情'"></span>
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== FIXED NODE BOUND PROFILES POPOVER (MODULE 4.2) ==================== -->
+  <div x-ref="nodeBoundPopover"
+       class="node-bound-popover"
+       role="dialog"
+       aria-label="已绑定环境列表"
+       x-show="nodeBoundPopover.open && nodeBoundPopover.node"
+       x-cloak
+       :style="{ left: nodeBoundPopover.x + 'px', top: nodeBoundPopover.y + 'px' }"
+       @click.stop>
+    <template x-if="nodeBoundPopover.node">
+      <div>
+        <div class="node-bound-popover-head">
+          <span class="truncate" x-text="nodeBoundPopover.node.name || ('节点 #' + nodeBoundPopover.node.id)"></span>
+          <span class="badge badge-slate mono" x-text="getNodeBoundProfiles(nodeBoundPopover.node).length + ' 个环境'"></span>
+        </div>
+        <div style="display: flex; flex-direction: column; gap: 2px;">
+          <template x-for="bp in getNodeBoundProfiles(nodeBoundPopover.node)" :key="'pop-bp-' + bp.id">
+            <div class="node-bound-popover-row">
+              <div style="min-width: 0; display: flex; align-items: center; gap: 6px;">
+                <strong class="mono text-xs" x-text="bp.code"></strong>
+                <span class="truncate text-xs" x-text="bp.name" :title="bp.name"></span>
+              </div>
+              <span class="text-xs text-muted truncate" style="max-width: 82px;" x-show="bp.group_name" x-text="bp.group_name" :title="bp.group_name"></span>
+            </div>
+          </template>
+        </div>
       </div>
     </template>
   </div>
@@ -5306,7 +5852,7 @@
 
         // System status normalized state
         systemStatus: {
-          app_version: '1.4.1',
+          app_version: '1.5.0',
           host_os: 'windows',
           default_vault_root: 'Z:/',
           subscription_count: 0,
@@ -5486,7 +6032,42 @@
           quickMeta: false,
           transferExport: false,
           transferImport: false,
-          footprint: false
+          footprint: false,
+          networkSettings: false,
+          ipReport: false
+        },
+
+        // Module 2.2 & 3.2: Network & Probe Settings
+        networkSettingsLoading: false,
+        savingNetworkSettings: false,
+        networkSettingsForm: {
+          proxy_warmup_on_launch: true,
+          has_ip2location_api_key: false,
+          ip2location_api_key_masked: '',
+          ip2location_api_key: ''
+        },
+
+        // Module 3.3: IP Environment Inspection Report Modal State
+        ipReport: {
+          profile_id: null,
+          profile_code: '',
+          profile_name: '',
+          profile_timezone: '',
+          profile_lang: '',
+          node_id: null,
+          node_name: '',
+          loading: false,
+          syncing: false,
+          openingIp2Loc: false,
+          data: null
+        },
+
+        // Module 4.2: Node Bound Profiles Popover
+        nodeBoundPopover: {
+          open: false,
+          x: 0,
+          y: 0,
+          node: null
         },
 
         // Module 2: Profile Multi-Select & Batch Operations
@@ -5506,6 +6087,11 @@
           node_mode: 'single',
           node_id: '',
           node_group_id: '',
+          node_group_filter: '',
+          node_search: '',
+          node_only_unused: false,
+          prefer_unused: true,
+          only_unused: false,
           sync_timezone: true,
           export_mode: 'export',
           export_password: '',
@@ -5610,7 +6196,7 @@
 
         // Module 4: GitHub Releases Auto-Updater
         updaterConfig: {
-          current_version: '1.4.1',
+          current_version: '1.5.0',
           host_os: 'windows',
           arch: 'x64',
           auto_check_on_startup: true,
@@ -5700,6 +6286,7 @@
         vaultPathInput: 'Z:/',
         profileNodeGroupFilter: '',
         profileNodeSearch: '',
+        profileNodeOnlyUnused: false,
         relayNodeGroupFilter: '',
         relayNodeSearch: '',
         profileForm: {
@@ -5787,6 +6374,7 @@
         purgeNodes: false,
         nodeSearch: '',
         nodeEngineFilter: '',
+        nodeOccupancyFilter: 'all',
         nodeProtocol: '',
         nodeSubscription: '',
         nodeGroupFilter: '',
@@ -5901,7 +6489,8 @@
           id: null,
           code: '',
           message: '',
-          deleteDataDir: false
+          deleteDataDir: false,
+          affectedProfiles: []
         },
 
         toasts: [],
@@ -6205,7 +6794,7 @@
           const hostOs = raw.host_os || 'windows';
           const defaultVault = raw.default_vault_root || (hostOs === 'macos' ? '/Volumes/NebulaVault' : 'Z:/');
           return {
-            app_version: raw.app_version || '1.4.1',
+            app_version: raw.app_version || '1.5.0',
             host_os: hostOs,
             default_vault_root: defaultVault,
             subscription_count: Number(raw.subscription_count || 0),
@@ -6385,7 +6974,8 @@
             this.loadNodes(),
             this.loadMods(true),
             this.loadProfiles(),
-            this.loadCloudSyncConfigSilent()
+            this.loadCloudSyncConfigSilent(),
+            this.loadNetworkSettingsSilent()
           ]);
           if (this.profiles.length && this.externalModColumns().length) {
             await this.loadModProfileColumns(this.profiles);
@@ -6548,6 +7138,7 @@
             this.profiles = this.profiles.map(item => Number(item.id) === Number(updated.id) ? Object.assign({}, item, updated) : item);
             this.inlineMetaEdit = { id: null, name: '', notes: '', saving: false };
             this.toast('环境名称与备注已更新', 'success');
+            this.loadNodes();
             this.notifyModsProfilesChanged();
           } catch (err) {
             this.inlineMetaEdit.saving = false;
@@ -6595,6 +7186,7 @@
             this.profiles = this.profiles.map(item => Number(item.id) === Number(updated.id) ? Object.assign({}, item, updated) : item);
             this.modals.quickMeta = false;
             this.toast('环境名称与备注已更新', 'success');
+            this.loadNodes();
             this.notifyModsProfilesChanged();
           } catch (err) {
             this.toast('保存名称/备注失败: ' + err.message, 'error');
@@ -7305,7 +7897,7 @@
         async loadNodes() {
           this.loadingNodes = true;
           try {
-            const data = await this.callApi('list_nodes', '', '', null, null);
+            const data = await this.callApi('list_nodes', '', '', null, null, 'all');
             this.nodes = Array.isArray(data) ? data : (data?.items || data?.nodes || []);
           } catch (err) {
             this.toast('加载节点列表失败: ' + err.message, 'error');
@@ -7453,9 +8045,18 @@
             type: type,
             title: titles[type] || '批量操作',
             busy: false,
+            node_group_filter: '',
+            node_search: '',
+            node_only_unused: false,
+            prefer_unused: true,
+            only_unused: false,
             export_password: '',
             delete_data_dir: false
           });
+          if (type === 'node') {
+            this.loadNodes();
+            if (!this.nodeGroups.length) this.loadNodeGroups(true);
+          }
         },
 
         closeBatchActionModal() {
@@ -7476,6 +8077,9 @@
           if (!d || typeof d !== 'object') return '';
           const parts = [];
           if (d.ip) parts.push('IP: ' + d.ip);
+          const loc = [d.country, d.city].filter(Boolean).join('/');
+          if (loc) parts.push(loc);
+          if (d.cf_colo) parts.push('CF:' + d.cf_colo);
           if (d.timezone) parts.push(d.timezone);
           if (d.latency_ms !== undefined && d.latency_ms !== null) parts.push(d.latency_ms + ' ms');
           if (d.node_name) parts.push('节点: ' + d.node_name);
@@ -7535,7 +8139,11 @@
               const opts = { mode: m.node_mode };
               if (m.node_mode === 'single') opts.node_id = Number(m.node_id);
               else if (m.node_mode === 'clear') opts.clear_node = true;
-              else if (m.node_group_id !== '') opts.node_group_id = Number(m.node_group_id);
+              else {
+                if (m.node_group_id !== '') opts.node_group_id = Number(m.node_group_id);
+                opts.prefer_unused = Boolean(m.prefer_unused);
+                opts.only_unused = Boolean(m.only_unused);
+              }
               res = await this.callApi('batch_assign_profiles_node', ids, opts);
             } else if (m.type === 'footprint') {
               forceShowReport = true;
@@ -7566,17 +8174,21 @@
 
             m.open = false;
             m.export_password = '';
-            await Promise.all([this.loadProfiles(true), this.loadSystemStatus(true), this.loadGroups()]);
+            await Promise.all([this.loadProfiles(true), this.loadNodes(), this.loadSystemStatus(true), this.loadGroups()]);
             this.notifyModsProfilesChanged();
 
             const succ = Number(res?.succeeded ?? 0);
             const fail = Number(res?.failed ?? 0);
+            const skipped = Number(res?.skipped_count ?? res?.skipped ?? 0);
             const total = Number(res?.total ?? ids.length);
+            const extraParts = [];
+            if (skipped > 0) extraParts.push('跳过 ' + skipped);
+            if (fail > 0) extraParts.push('失败 ' + fail);
             this.toast(
-              m.title + '完成：成功 ' + succ + ' / ' + total + (fail > 0 ? ('，失败 ' + fail) : ''),
-              fail > 0 ? 'warning' : 'success'
+              m.title + '完成：成功 ' + succ + ' / ' + total + (extraParts.length ? ('，' + extraParts.join('，')) : ''),
+              (fail > 0 || skipped > 0) ? 'warning' : 'success'
             );
-            if (fail > 0 || forceShowReport) {
+            if (fail > 0 || skipped > 0 || forceShowReport) {
               this.showBatchResult(m.title + '报告', res);
             }
           } catch (err) {
@@ -7816,6 +8428,370 @@
           }
         },
 
+        // ==================== MODULE 2.2 & 3.2: NETWORK & PROBE SETTINGS ====================
+        applyNetworkSettingsResponse(data) {
+          if (!data || typeof data !== 'object') return;
+          this.networkSettingsForm = {
+            proxy_warmup_on_launch: data.proxy_warmup_on_launch !== false,
+            has_ip2location_api_key: Boolean(data.has_ip2location_api_key),
+            ip2location_api_key_masked: String(data.ip2location_api_key_masked || ''),
+            ip2location_api_key: ''
+          };
+        },
+
+        async loadNetworkSettingsSilent() {
+          try {
+            const data = await this.callApi('get_network_settings');
+            this.applyNetworkSettingsResponse(data);
+          } catch (_) {}
+        },
+
+        async openNetworkSettingsModal() {
+          this.modals.networkSettings = true;
+          this.networkSettingsLoading = true;
+          try {
+            const data = await this.callApi('get_network_settings');
+            this.applyNetworkSettingsResponse(data);
+          } catch (err) {
+            this.toast('读取网络设置失败: ' + err.message, 'error');
+          } finally {
+            this.networkSettingsLoading = false;
+          }
+        },
+
+        async saveNetworkSettings() {
+          if (this.savingNetworkSettings) return;
+          this.savingNetworkSettings = true;
+          try {
+            const payload = {
+              proxy_warmup_on_launch: Boolean(this.networkSettingsForm.proxy_warmup_on_launch)
+            };
+            const trimmedKey = String(this.networkSettingsForm.ip2location_api_key || '').trim();
+            if (trimmedKey) {
+              payload.ip2location_api_key = trimmedKey;
+            }
+            const data = await this.callApi('update_network_settings', payload);
+            this.applyNetworkSettingsResponse(data);
+            this.toast('网络与检测设置已保存', 'success');
+          } catch (err) {
+            this.toast('保存网络设置失败: ' + err.message, 'error');
+          } finally {
+            this.savingNetworkSettings = false;
+          }
+        },
+
+        async clearIp2LocationApiKey() {
+          if (this.savingNetworkSettings) return;
+          this.savingNetworkSettings = true;
+          try {
+            const data = await this.callApi('update_network_settings', {
+              proxy_warmup_on_launch: Boolean(this.networkSettingsForm.proxy_warmup_on_launch),
+              clear_ip2location_api_key: true
+            });
+            this.applyNetworkSettingsResponse(data);
+            this.toast('已清除 IP2Location.io API Key，已切回免费查询模式', 'success');
+          } catch (err) {
+            this.toast('清除 API Key 失败: ' + err.message, 'error');
+          } finally {
+            this.savingNetworkSettings = false;
+          }
+        },
+
+        // ==================== MODULE 3.3: IP ENVIRONMENT INSPECTION REPORT & CACHED BADGES ====================
+        parseProbeJsonSafe(raw) {
+          if (!raw) return null;
+          if (typeof raw === 'object') return raw;
+          if (typeof raw === 'string') {
+            try {
+              const parsed = JSON.parse(raw);
+              return (parsed && typeof parsed === 'object') ? parsed : null;
+            } catch (_) {
+              return null;
+            }
+          }
+          return null;
+        },
+
+        ipTypeLabel(ipType) {
+          const map = {
+            residential: '住宅',
+            mobile: '移动网',
+            commercial: '商业',
+            datacenter: '机房',
+            unknown: '未知'
+          };
+          return map[String(ipType || '').toLowerCase()] || '未知';
+        },
+
+        ipTypeBadgeClass(ipType) {
+          const k = String(ipType || '').toLowerCase();
+          if (k === 'residential' || k === 'mobile') return 'badge-emerald';
+          if (k === 'commercial') return 'badge-sky';
+          if (k === 'datacenter') return 'badge-rose';
+          return 'badge-slate';
+        },
+
+        riskLevelLabel(level) {
+          const map = { low: '低风险', medium: '中风险', high: '高风险' };
+          return map[String(level || '').toLowerCase()] || '未评估';
+        },
+
+        riskLevelBadgeClass(level) {
+          const k = String(level || '').toLowerCase();
+          if (k === 'low') return 'badge-emerald';
+          if (k === 'medium') return 'badge-amber';
+          if (k === 'high') return 'badge-rose';
+          return 'badge-slate';
+        },
+
+        getCachedIpBadges(item, prefix = 'node_') {
+          if (!item || typeof item !== 'object') return [];
+          const snap = this.parseProbeJsonSafe(item[prefix + 'probe_json']);
+          const usage = String(item[prefix + 'usage_type'] || (snap && snap.usage_type) || '').trim().toUpperCase();
+          const rawHosting = item[prefix + 'is_hosting'];
+          const rawProxy = item[prefix + 'is_proxy'];
+          const isHosting = rawHosting === 1 || rawHosting === true || (rawHosting == null && snap && snap.is_hosting === true) || ['DCH', 'CDN', 'SES'].includes(usage);
+          const isNotHosting = rawHosting === 0 || rawHosting === false || (rawHosting == null && snap && snap.is_hosting === false);
+          const isProxy = rawProxy === 1 || rawProxy === true || (rawProxy == null && snap && snap.is_proxy === true);
+          const ipType = String((snap && snap.ip_type) || '').toLowerCase();
+          const isMobile = ipType === 'mobile' || (snap && snap.is_mobile === true) || usage === 'MOB';
+          const risk = String(item[prefix + 'ip_risk'] || (snap && snap.risk_level) || '').toLowerCase();
+          const colo = String(item[prefix + 'cf_colo'] || (snap && snap.cf_colo) || '').trim();
+          const asn = String(item[prefix + 'asn'] || (snap && snap.asn) || '').trim();
+          const isp = String(item[prefix + 'isp'] || (snap && snap.isp) || '').trim();
+          const tipParts = [];
+          if (usage) tipParts.push('usage=' + usage);
+          if (asn) tipParts.push(asn);
+          if (isp) tipParts.push(isp);
+          if (colo) tipParts.push('CF:' + colo);
+          const baseTip = tipParts.join(' · ');
+
+          const badges = [];
+          if (isMobile) {
+            badges.push({ label: '移动', cls: 'badge-emerald', title: '移动网 IP' + (baseTip ? (' · ' + baseTip) : '') });
+          } else if (isHosting || ipType === 'datacenter') {
+            badges.push({ label: '机房', cls: 'badge-rose', title: '数据中心/机房托管 IP' + (baseTip ? (' · ' + baseTip) : '') });
+          } else if (ipType === 'commercial' || ['COM', 'ORG', 'EDU', 'GOV', 'LIB', 'MIL'].includes(usage)) {
+            badges.push({ label: '商业', cls: 'badge-sky', title: '商业/机构 IP' + (baseTip ? (' · ' + baseTip) : '') });
+          } else if (ipType === 'residential' || ['ISP', 'ISP/MOB'].includes(usage) || (isNotHosting && !isProxy && (asn || isp || risk === 'low'))) {
+            badges.push({ label: '住宅', cls: 'badge-emerald', title: '住宅 ISP IP' + (baseTip ? (' · ' + baseTip) : '') });
+          }
+
+          if (isProxy) {
+            badges.push({ label: '代理', cls: 'badge-amber', title: '检出代理/VPN 标记' + (baseTip ? (' · ' + baseTip) : '') });
+          }
+
+          if (badges.length === 0 && risk) {
+            badges.push({
+              label: this.riskLevelLabel(risk),
+              cls: this.riskLevelBadgeClass(risk),
+              title: '风险评级: ' + this.riskLevelLabel(risk) + (baseTip ? (' · ' + baseTip) : '')
+            });
+          } else if (risk === 'high' && !badges.some(b => b.cls === 'badge-rose')) {
+            badges.push({ label: '高风险', cls: 'badge-rose', title: '高风险出口' + (baseTip ? (' · ' + baseTip) : '') });
+          } else if (risk === 'medium' && !badges.some(b => b.cls === 'badge-amber' || b.cls === 'badge-rose')) {
+            badges.push({ label: '中风险', cls: 'badge-amber', title: '中风险出口' + (baseTip ? (' · ' + baseTip) : '') });
+          }
+
+          return badges;
+        },
+
+        openIpReportModal(profileObj, probeData) {
+          if (!probeData || typeof probeData !== 'object') return;
+          const pid = Number(probeData.profile_id || (profileObj && profileObj.id) || 0) || null;
+          const liveProf = pid ? this.profiles.find(item => Number(item.id) === pid) : null;
+          const prof = liveProf || profileObj || {};
+          const nid = probeData.node_id || prof.node_id || null;
+          const liveNode = nid ? this.nodes.find(item => Number(item.id) === Number(nid)) : null;
+
+          this.ipReport = {
+            profile_id: pid,
+            profile_code: String(prof.code || probeData.code || (pid ? ('#' + pid) : '')),
+            profile_name: String(prof.name || ''),
+            profile_timezone: String(prof.timezone || probeData.timezone || ''),
+            profile_lang: String(prof.lang || probeData.lang || ''),
+            node_id: nid ? Number(nid) : null,
+            node_name: String(prof.node_name || (liveNode && liveNode.name) || ''),
+            loading: false,
+            syncing: false,
+            openingIp2Loc: false,
+            data: Object.assign({}, probeData)
+          };
+          this.modals.ipReport = true;
+        },
+
+        openCachedIpReportForProfile(p) {
+          if (!p) return;
+          const snap = this.parseProbeJsonSafe(p.node_probe_json) || {};
+          const detectedTz = String(snap.timezone || '').trim();
+          const expectedLang = String(snap.expected_lang || '').trim();
+          const curTz = String(p.timezone || '').trim();
+          const curLang = String(p.lang || '').trim();
+          let tzMatch = snap.timezone_match;
+          if (curTz && detectedTz) {
+            tzMatch = curTz.toLowerCase() === detectedTz.toLowerCase();
+          }
+          let langMatch = snap.lang_match;
+          if (curLang && expectedLang) {
+            const pNorm = curLang.replace('_', '-').toLowerCase();
+            const eNorm = expectedLang.replace('_', '-').toLowerCase();
+            langMatch = pNorm.includes('-') ? (pNorm === eNorm) : (pNorm === eNorm.split('-')[0]);
+          }
+          const reportData = Object.assign({
+            profile_id: p.id,
+            node_id: p.node_id,
+            ip: p.node_last_ip || snap.ip || '',
+            country: p.node_country || snap.country || '',
+            country_code: snap.country_code || '',
+            region: snap.region || '',
+            city: p.node_city || snap.city || '',
+            timezone: detectedTz,
+            lang: curLang,
+            latency_ms: p.node_latency_ms ?? snap.latency_ms ?? null,
+            cf_colo: p.node_cf_colo || snap.cf_colo || '',
+            cf_latency_ms: snap.cf_latency_ms ?? p.node_latency_ms ?? null,
+            asn: p.node_asn || snap.asn || '',
+            as_org: snap.as_org || '',
+            isp: p.node_isp || snap.isp || '',
+            org: snap.org || '',
+            usage_type: p.node_usage_type || snap.usage_type || '',
+            proxy_type: snap.proxy_type || '',
+            fraud_score: snap.fraud_score ?? null,
+            is_proxy: snap.is_proxy !== undefined ? snap.is_proxy : (p.node_is_proxy == null ? null : Boolean(p.node_is_proxy)),
+            is_hosting: snap.is_hosting !== undefined ? snap.is_hosting : (p.node_is_hosting == null ? null : Boolean(p.node_is_hosting)),
+            is_mobile: snap.is_mobile ?? null,
+            ip_type: snap.ip_type || (p.node_is_hosting ? 'datacenter' : (['ISP', 'ISP/MOB'].includes(String(p.node_usage_type || '').toUpperCase()) ? 'residential' : 'unknown')),
+            risk_level: p.node_ip_risk || snap.risk_level || '',
+            risk_reasons: Array.isArray(snap.risk_reasons) ? snap.risk_reasons : [],
+            timezone_match: tzMatch ?? null,
+            lang_match: langMatch ?? null,
+            expected_lang: expectedLang,
+            sources_used: Array.isArray(snap.sources_used) ? snap.sources_used : [],
+            probed_at: snap.probed_at || ''
+          }, snap, {
+            profile_id: p.id,
+            node_id: p.node_id,
+            timezone_match: tzMatch ?? snap.timezone_match ?? null,
+            lang_match: langMatch ?? snap.lang_match ?? null
+          });
+          this.openIpReportModal(p, reportData);
+        },
+
+        extractProbeDataFromBatchItem(item) {
+          if (!item || !item.ok || item.skipped) return null;
+          if (item.data && typeof item.data === 'object' && item.data.ip) return item.data;
+          if (item.ip) return item;
+          return null;
+        },
+
+        openIpReportFromBatchItem(item) {
+          const probeData = this.extractProbeDataFromBatchItem(item);
+          if (!probeData) return;
+          const pid = Number(item.profile_id || probeData.profile_id || 0) || null;
+          const prof = (pid ? this.profiles.find(p => Number(p.id) === pid) : null) || {
+            id: pid,
+            code: item.code || probeData.code || '',
+            name: ''
+          };
+          this.openIpReportModal(prof, Object.assign({}, probeData, {
+            profile_id: pid,
+            code: item.code || probeData.code || prof.code || ''
+          }));
+        },
+
+        async reprobeIpReport() {
+          const pid = this.ipReport.profile_id;
+          if (!pid || this.ipReport.loading || this.ipReport.syncing) return;
+          this.ipReport.loading = true;
+          try {
+            const data = await this.callApi('probe_profile', Number(pid), false);
+            await Promise.all([this.loadProfiles(true), this.loadNodes()]);
+            const freshProf = this.profiles.find(item => Number(item.id) === Number(pid)) || {
+              id: pid,
+              code: this.ipReport.profile_code,
+              name: this.ipReport.profile_name,
+              timezone: this.ipReport.profile_timezone,
+              lang: this.ipReport.profile_lang,
+              node_id: this.ipReport.node_id,
+              node_name: this.ipReport.node_name
+            };
+            this.openIpReportModal(freshProf, data);
+            this.toast((freshProf.code || ('#' + pid)) + ' 重新检测完成：' + (data?.ip || '-'), 'success');
+          } catch (err) {
+            this.toast('重新检测失败: ' + err.message, 'error');
+          } finally {
+            this.ipReport.loading = false;
+          }
+        },
+
+        async syncIpReportTimezoneLang() {
+          const pid = this.ipReport.profile_id;
+          if (!pid || this.ipReport.loading || this.ipReport.syncing) return;
+          this.ipReport.syncing = true;
+          try {
+            const data = await this.callApi('probe_profile', Number(pid), true);
+            await Promise.all([this.loadProfiles(true), this.loadNodes()]);
+            const freshProf = this.profiles.find(item => Number(item.id) === Number(pid)) || {
+              id: pid,
+              code: this.ipReport.profile_code,
+              name: this.ipReport.profile_name,
+              timezone: data?.timezone || this.ipReport.profile_timezone,
+              lang: data?.lang || this.ipReport.profile_lang,
+              node_id: this.ipReport.node_id,
+              node_name: this.ipReport.node_name
+            };
+            this.openIpReportModal(freshProf, data);
+            const parts = [];
+            if (data?.timezone) parts.push('时区 ' + data.timezone);
+            if (data?.lang) parts.push('语言 ' + data.lang);
+            this.toast('已同步环境时区与语言：' + (parts.join(' / ') || '完成'), 'success');
+          } catch (err) {
+            this.toast('同步时区与语言失败: ' + err.message, 'error');
+          } finally {
+            this.ipReport.syncing = false;
+          }
+        },
+
+        async copyIpReportSummary() {
+          const d = this.ipReport.data;
+          if (!d) return;
+          const loc = [d.country, d.region, d.city].filter(Boolean).join(' / ') || '未知';
+          const lines = [
+            '=== IP 环境检测报告 ===',
+            '环境: ' + [this.ipReport.profile_code, this.ipReport.profile_name].filter(Boolean).join(' · '),
+            '出口 IP: ' + (d.ip || '-') + ' (' + loc + (d.country_code ? (', ' + d.country_code) : '') + ')',
+            '类型 / 用途: ' + this.ipTypeLabel(d.ip_type) + (d.usage_type ? (' (' + d.usage_type + ')') : '') + ' · 机房=' + (d.is_hosting === true ? '是' : (d.is_hosting === false ? '否' : '未知')) + ' · 代理=' + (d.is_proxy === true ? '是' : (d.is_proxy === false ? '否' : '未知')),
+            '风险评级: ' + this.riskLevelLabel(d.risk_level),
+            'ASN / ISP: ' + [d.asn, d.isp || d.as_org || d.org].filter(Boolean).join(' · '),
+            'Cloudflare 边缘 / 延迟: ' + (d.cf_colo || '-') + ' · ' + this.formatLatency(d.cf_latency_ms ?? d.latency_ms),
+            '时区校准: 检测 ' + (d.timezone || '-') + ' vs 环境 ' + (this.ipReport.profile_timezone || '-') + ' (' + (d.timezone_match === true ? '一致' : (d.timezone_match === false ? '不匹配' : '未比对')) + ')',
+            '语言校准: 建议 ' + (d.expected_lang || '-') + ' vs 环境 ' + (this.ipReport.profile_lang || '-') + ' (' + (d.lang_match === true ? '一致' : (d.lang_match === false ? '不匹配' : '未比对')) + ')'
+          ];
+          if (Array.isArray(d.risk_reasons) && d.risk_reasons.length > 0) {
+            lines.push('风险提示: ' + d.risk_reasons.join('；'));
+          }
+          if (Array.isArray(d.sources_used) && d.sources_used.length > 0) {
+            lines.push('数据源: ' + d.sources_used.join(', '));
+          }
+          await this.copyTextToClipboard(lines.join('\n'), '已复制 IP 环境检测报告');
+        },
+
+        async openIp2LocationInIsolatedBrowser() {
+          const pid = this.ipReport.profile_id;
+          const ip = String(this.ipReport.data && this.ipReport.data.ip || '').trim();
+          if (!pid || !ip || this.ipReport.openingIp2Loc) return;
+          this.ipReport.openingIp2Loc = true;
+          try {
+            await this.callApi('open_ip2location_in_profile', Number(pid), ip);
+            this.toast('已在隔离浏览器中打开 ip2location.com 核验页 (' + ip + ')', 'success');
+            await Promise.all([this.loadProfiles(true), this.loadSystemStatus(true)]);
+          } catch (err) {
+            this.toast('打开 ip2location.com 详情失败: ' + err.message, 'error');
+          } finally {
+            this.ipReport.openingIp2Loc = false;
+          }
+        },
+
         async probeProfile(p) {
           this.setBusy('probe', p.id, true);
           try {
@@ -7829,6 +8805,8 @@
             const syncText = syncParts.length > 0 ? (' → 已自动同步：' + syncParts.join(' / ')) : '';
             this.toast(p.code + ' 验真成功：' + ip + ' (' + loc + (ms ? ' · ' + ms : '') + ')' + syncText, 'success');
             await Promise.all([this.loadProfiles(true), this.loadNodes()]);
+            const refreshed = this.profiles.find(item => Number(item.id) === Number(p.id)) || p;
+            this.openIpReportModal(refreshed, data);
           } catch (err) {
             this.toast(p.code + ' 测速/验真失败: ' + err.message, 'error');
           } finally {
@@ -7856,6 +8834,7 @@
             const skipped = Number(data?.skipped ?? data?.skipped_count ?? 0);
             const total = Number(data?.total ?? data?.total_count ?? (succeeded + failed));
 
+            await Promise.all([this.loadProfiles(true), this.loadNodes(), this.loadSystemStatus(true)]);
             if (total === 0 && succeeded === 0 && failed === 0) {
               this.toast('当前没有已绑定节点的环境可供校对时区', 'warning');
             } else {
@@ -7863,8 +8842,16 @@
               if (skipped > 0) parts.push('跳过未绑定 ' + skipped + ' 个');
               const level = failed === 0 ? 'success' : (succeeded > 0 ? 'warning' : 'error');
               this.toast('批量校对时区/语言完成：' + parts.join('，'), level);
+              if (Array.isArray(data?.results) && data.results.length > 0) {
+                this.showBatchResult('一键批量测速与环境检测结果', {
+                  total,
+                  succeeded,
+                  failed,
+                  skipped,
+                  results: data.results
+                });
+              }
             }
-            await Promise.all([this.loadProfiles(true), this.loadNodes(), this.loadSystemStatus(true)]);
           } catch (err) {
             this.toast('一键校对时区失败: ' + err.message, 'error');
           } finally {
@@ -7942,6 +8929,8 @@
           this.closeComboMenus();
           this.profileNodeGroupFilter = '';
           this.profileNodeSearch = '';
+          this.profileNodeOnlyUnused = false;
+          this.loadNodes();
           if (!this.nodeGroups.length) this.loadNodeGroups(true);
           const defaultWins = ['1366,768', '1440,900', '1536,864', '1600,900'];
           const randomWin = defaultWins[Math.floor(Math.random() * defaultWins.length)];
@@ -7990,6 +8979,8 @@
           this.closeComboMenus();
           this.profileNodeGroupFilter = '';
           this.profileNodeSearch = '';
+          this.profileNodeOnlyUnused = false;
+          this.loadNodes();
           if (!this.nodeGroups.length) this.loadNodeGroups(true);
           this.profileForm = {
             id: p.id,
@@ -8108,7 +9099,7 @@
               this.toast('已创建环境 ' + (created?.code || name) + fpTip, 'success');
             }
             this.modals.profile = false;
-            await Promise.all([this.loadProfiles(), this.loadSystemStatus(true)]);
+            await Promise.all([this.loadProfiles(), this.loadNodes(), this.loadSystemStatus(true)]);
             this.notifyModsProfilesChanged();
           } catch (err) {
             this.toast('保存环境失败: ' + err.message, 'error');
@@ -8553,9 +9544,164 @@
           return this.nodes.filter(n => n.group_id == null).length;
         },
 
+        // ==================== MODULE 4.2: NODE OCCUPANCY & ANTI-DUPLICATE HELPERS ====================
+        getNodeBoundProfiles(node) {
+          return (node && Array.isArray(node.bound_profiles)) ? node.bound_profiles : [];
+        },
+
+        getNodeOtherBoundProfiles(node, currentProfileId = null) {
+          const bound = this.getNodeBoundProfiles(node);
+          if (currentProfileId == null || currentProfileId === '') return bound;
+          const curId = Number(currentProfileId);
+          return bound.filter(bp => Number(bp.id) !== curId);
+        },
+
+        unusedNodesCount() {
+          return this.nodes.filter(n => Number(n.bound_profile_count || 0) === 0).length;
+        },
+
+        usedNodesCount() {
+          return this.nodes.filter(n => Number(n.bound_profile_count || 0) > 0).length;
+        },
+
+        setNodeOccupancyFilter(mode) {
+          this.nodeOccupancyFilter = mode || 'all';
+        },
+
+        selectedProfileNodeConflict() {
+          const nid = this.profileForm && this.profileForm.node_id;
+          if (!nid) return null;
+          const node = this.nodes.find(item => String(item.id) === String(nid));
+          if (!node) return null;
+          const others = this.getNodeOtherBoundProfiles(node, this.profileForm.id);
+          if (!others.length) return null;
+          return { node, others };
+        },
+
+        autoPickUnusedNodeForProfile() {
+          const gf = this.profileNodeGroupFilter;
+          const matchesGroup = (n) => {
+            if (gf === '-1') return n.group_id == null;
+            if (gf) return String(n.group_id || '') === String(gf);
+            return true;
+          };
+          let unused = this.nodes.find(n => Number(n.bound_profile_count || 0) === 0 && matchesGroup(n));
+          if (!unused) {
+            unused = this.nodes.find(n => Number(n.bound_profile_count || 0) === 0);
+            if (unused) {
+              this.profileNodeGroupFilter = '';
+              this.profileNodeSearch = '';
+            }
+          }
+          if (!unused) {
+            this.toast('当前没有可用的空闲节点', 'warning');
+            return;
+          }
+          this.profileForm.node_id = String(unused.id);
+          this.toast('已自动切换为空闲节点：' + (unused.name || ('节点 #' + unused.id)), 'success');
+        },
+
+        selectedBatchSingleNodeConflict() {
+          const nid = this.batchActionModal && this.batchActionModal.node_id;
+          if (!nid) return null;
+          const node = this.nodes.find(item => String(item.id) === String(nid));
+          if (!node) return null;
+          const bound = this.getNodeBoundProfiles(node);
+          if (!bound.length) return null;
+          return { node, bound };
+        },
+
+        autoPickUnusedNodeForBatch() {
+          const gf = this.batchActionModal.node_group_filter;
+          const matchesGroup = (n) => {
+            if (gf === '-1') return n.group_id == null;
+            if (gf) return String(n.group_id || '') === String(gf);
+            return true;
+          };
+          let unused = this.nodes.find(n => Number(n.bound_profile_count || 0) === 0 && matchesGroup(n));
+          if (!unused) {
+            unused = this.nodes.find(n => Number(n.bound_profile_count || 0) === 0);
+            if (unused) {
+              this.batchActionModal.node_group_filter = '';
+              this.batchActionModal.node_search = '';
+            }
+          }
+          if (!unused) {
+            this.toast('当前没有可用的空闲节点', 'warning');
+            return;
+          }
+          this.batchActionModal.node_id = String(unused.id);
+          this.toast('已自动切换为空闲节点：' + (unused.name || ('节点 #' + unused.id)), 'success');
+        },
+
+        batchAssignPoolStats() {
+          const gid = String(this.batchActionModal.node_group_id ?? '');
+          let pool = this.nodes;
+          if (gid === '0') {
+            pool = this.nodes.filter(n => n.group_id == null);
+          } else if (gid !== '') {
+            pool = this.nodes.filter(n => String(n.group_id || '') === gid);
+          }
+          const unusedNodes = pool.filter(n => Number(n.bound_profile_count || 0) === 0).length;
+          return {
+            targetCount: this.selectedProfileIds.length,
+            totalNodes: pool.length,
+            unusedNodes
+          };
+        },
+
+        formatBoundProfilesTooltip(n) {
+          const bound = this.getNodeBoundProfiles(n);
+          if (!bound.length) return '空闲节点';
+          return '已绑定环境（共 ' + bound.length + ' 个）：\n' +
+            bound.map(bp => bp.code + ' · ' + bp.name + (bp.group_name ? (' (' + bp.group_name + ')') : '')).join('\n');
+        },
+
+        openNodeBoundPopover(event, n) {
+          if (!n) return;
+          if (this.nodeBoundPopover.open && this.nodeBoundPopover.node && Number(this.nodeBoundPopover.node.id) === Number(n.id)) {
+            this.closeNodeBoundPopover();
+            return;
+          }
+          const btn = event && event.currentTarget;
+          const rect = btn ? btn.getBoundingClientRect() : { left: 300, bottom: 200, top: 180, right: 360 };
+          const pad = 10;
+          const popW = 264;
+          const x = Math.max(pad, Math.min(rect.right - popW, window.innerWidth - popW - pad));
+          let y = rect.bottom + 6;
+          if (y + 220 > window.innerHeight - pad) {
+            y = Math.max(pad, rect.top - 220 - 6);
+          }
+          this.nodeBoundPopover = { open: true, x, y, node: n };
+          this.$nextTick(() => {
+            const pop = this.$refs && this.$refs.nodeBoundPopover;
+            if (!pop || !this.nodeBoundPopover.open) return;
+            const pr = pop.getBoundingClientRect();
+            const cx = Math.max(pad, Math.min(this.nodeBoundPopover.x, window.innerWidth - pr.width - pad));
+            let cy = this.nodeBoundPopover.y;
+            if (cy + pr.height > window.innerHeight - pad) {
+              cy = Math.max(pad, rect.top - pr.height - 6);
+            }
+            if (cx !== this.nodeBoundPopover.x || cy !== this.nodeBoundPopover.y) {
+              this.nodeBoundPopover = Object.assign({}, this.nodeBoundPopover, { x: cx, y: cy });
+            }
+          });
+        },
+
+        closeNodeBoundPopover() {
+          if (this.nodeBoundPopover.open || this.nodeBoundPopover.node) {
+            this.nodeBoundPopover = { open: false, x: 0, y: 0, node: null };
+          }
+        },
+
         get visibleNodes() {
           const query = this.nodeSearch.trim().toLowerCase();
           return this.nodes.filter(n => {
+            if (this.nodeOccupancyFilter === 'unused') {
+              if (Number(n.bound_profile_count || 0) !== 0) return false;
+            } else if (this.nodeOccupancyFilter === 'used') {
+              if (Number(n.bound_profile_count || 0) === 0) return false;
+            }
             if (this.nodeGroupFilter === '-1') {
               if (n.group_id != null) return false;
             } else if (this.nodeGroupFilter) {
@@ -8577,10 +9723,21 @@
           return host + ':' + n.port;
         },
 
-        groupedNodeOptions(groupFilter = '', searchText = '', excludeNodeId = null) {
+        groupedNodeOptions(groupFilter = '', searchText = '', excludeNodeId = null, opts = {}) {
           const q = String(searchText || '').trim().toLowerCase();
+          const onlyUnused = Boolean(opts && opts.onlyUnused);
+          const currentProfileId = (opts && opts.currentProfileId != null && opts.currentProfileId !== '') ? Number(opts.currentProfileId) : null;
+          const currentNodeId = (opts && opts.currentNodeId != null && opts.currentNodeId !== '') ? String(opts.currentNodeId) : '';
+          const sortByOccupancy = !(opts && opts.sortByOccupancy === false);
+
           const filtered = this.nodes.filter(n => {
             if (excludeNodeId != null && Number(n.id) === Number(excludeNodeId)) return false;
+            if (onlyUnused) {
+              const cnt = Number(n.bound_profile_count || 0);
+              const isCurrentNode = Boolean(currentNodeId) && String(n.id) === currentNodeId;
+              const isBoundToCurrent = currentProfileId !== null && this.getNodeBoundProfiles(n).some(bp => Number(bp.id) === currentProfileId);
+              if (cnt > 0 && !isCurrentNode && !isBoundToCurrent) return false;
+            }
             if (groupFilter === '-1') {
               if (n.group_id != null) return false;
             } else if (groupFilter) {
@@ -8590,6 +9747,19 @@
             return [n.name, n.host, n.protocol, n.last_country, n.last_city, n.last_ip, n.group_name]
               .some(v => String(v || '').toLowerCase().includes(q));
           });
+
+          const sortItems = (list) => {
+            if (!sortByOccupancy) return list;
+            return list.slice().sort((a, b) => {
+              const ca = Number(a.bound_profile_count || 0);
+              const cb = Number(b.bound_profile_count || 0);
+              const aOcc = ca > 0 ? 1 : 0;
+              const bOcc = cb > 0 ? 1 : 0;
+              if (aOcc !== bOcc) return aOcc - bOcc;
+              if (ca !== cb) return ca - cb;
+              return Number(a.id || 0) - Number(b.id || 0);
+            });
+          };
 
           const byGroup = new Map();
           const ungrouped = [];
@@ -8610,31 +9780,31 @@
             const items = byGroup.get(gid);
             if (items && items.length) {
               seen.add(gid);
-              sections.push({ key: 'ng-' + gid, label: ng.name + ' (' + items.length + ')', items });
+              sections.push({ key: 'ng-' + gid, label: ng.name + ' (' + items.length + ')', items: sortItems(items) });
             }
           }
           for (const [gid, items] of byGroup.entries()) {
             if (!seen.has(gid) && items.length) {
               const lbl = items[0].group_name || ('节点分组 #' + gid);
-              sections.push({ key: 'ng-' + gid, label: lbl + ' (' + items.length + ')', items });
+              sections.push({ key: 'ng-' + gid, label: lbl + ' (' + items.length + ')', items: sortItems(items) });
             }
           }
           if (ungrouped.length) {
-            sections.push({ key: 'ungrouped', label: '未分组 (' + ungrouped.length + ')', items: ungrouped });
+            sections.push({ key: 'ungrouped', label: '未分组 (' + ungrouped.length + ')', items: sortItems(ungrouped) });
           }
           return sections;
         },
 
-        isNodeInGroupedOptions(nodeId, groupFilter = '', searchText = '', excludeNodeId = null) {
+        isNodeInGroupedOptions(nodeId, groupFilter = '', searchText = '', excludeNodeId = null, opts = {}) {
           if (!nodeId) return true;
           const target = String(nodeId);
-          return this.groupedNodeOptions(groupFilter, searchText, excludeNodeId)
+          return this.groupedNodeOptions(groupFilter, searchText, excludeNodeId, opts)
             .some(grp => grp.items.some(n => String(n.id) === target));
         },
 
-        formatNodeById(nodeId) {
+        formatNodeById(nodeId, currentProfileId = null, showOccupancy = true) {
           const found = this.nodes.find(item => String(item.id) === String(nodeId));
-          return found ? this.formatNodeOption(found) : ('节点 #' + nodeId);
+          return found ? this.formatNodeOption(found, currentProfileId, showOccupancy) : ('节点 #' + nodeId);
         },
 
         openCreateNodeGroup() {
@@ -8725,8 +9895,10 @@
 
         async openNodesModal(subscriptionId = null) {
           this.closeSubscriptions();
+          this.closeNodeBoundPopover();
           this.nodeSearch = '';
           this.nodeEngineFilter = '';
+          this.nodeOccupancyFilter = 'all';
           this.nodeProtocol = '';
           this.nodeSubscription = String(subscriptionId ?? '');
           this.nodeGroupFilter = '';
@@ -8740,6 +9912,7 @@
         },
 
         closeNodesModal() {
+          this.closeNodeBoundPopover();
           this.modals.nodes = false;
           this.editingNode = null;
           this.nodeGroupEditorOpen = false;
@@ -9395,7 +10568,8 @@
               id: item.id,
               code: item.code || '',
               message: '确定要删除环境 [' + item.code + ' · ' + item.name + '] 吗？若环境正在运行将先停止并热重载 Xray。',
-              deleteDataDir: false
+              deleteDataDir: false,
+              affectedProfiles: []
             };
           } else if (type === 'group') {
             this.deleteTarget = {
@@ -9403,7 +10577,8 @@
               id: item.id,
               code: '',
               message: '确定要删除分组「' + item.name + '」吗？该分组下的环境不会被删除，仅会移至未分组。',
-              deleteDataDir: false
+              deleteDataDir: false,
+              affectedProfiles: []
             };
           } else if (type === 'node_group') {
             this.deleteTarget = {
@@ -9411,15 +10586,21 @@
               id: item.id,
               code: '',
               message: '确定要删除节点分组「' + item.name + '」吗？该分组下的节点不会被删除，仅会移至未分组。',
-              deleteDataDir: false
+              deleteDataDir: false,
+              affectedProfiles: []
             };
           } else if (type === 'node') {
+            this.closeNodeBoundPopover();
+            const affected = this.getNodeBoundProfiles(item);
             this.deleteTarget = {
               type: 'node',
               id: item.id,
               code: '',
-              message: '确定要删除节点「' + item.name + '」吗？绑定了该节点的环境将解除绑定并热重载 Xray。',
-              deleteDataDir: false
+              message: affected.length > 0
+                ? ('确定要删除节点「' + item.name + '」吗？该节点当前已被 ' + affected.length + ' 个环境绑定，删除后这些环境将解除代理绑定并热重载网关。')
+                : ('确定要删除空闲节点「' + item.name + '」吗？'),
+              deleteDataDir: false,
+              affectedProfiles: affected
             };
           }
           this.modals.deleteConfirm = true;
@@ -9432,7 +10613,7 @@
             if (t.type === 'profile') {
               await this.callApi('delete_profile', Number(t.id), Boolean(t.deleteDataDir));
               this.toast('已删除环境 ' + t.code, 'success');
-              await Promise.all([this.loadProfiles(), this.loadSystemStatus(true)]);
+              await Promise.all([this.loadProfiles(), this.loadNodes(), this.loadSystemStatus(true)]);
               this.notifyModsProfilesChanged();
             } else if (t.type === 'group') {
               await this.callApi('delete_group', Number(t.id));
@@ -9496,8 +10677,28 @@
           return 'badge-rose';
         },
 
-        formatNodeOption(n) {
-          const parts = [n.name, (n.protocol || '').toUpperCase()];
+        formatNodeOption(n, currentProfileId = null, showOccupancy = true) {
+          const parts = [];
+          if (showOccupancy) {
+            const bound = this.getNodeBoundProfiles(n);
+            const cnt = Number(n.bound_profile_count ?? bound.length ?? 0);
+            const curId = (currentProfileId != null && currentProfileId !== '') ? Number(currentProfileId) : null;
+            if (curId !== null && cnt === 1 && bound.length === 1 && Number(bound[0].id) === curId) {
+              parts.push('[当前使用]');
+            } else if (cnt === 0) {
+              parts.push('[空闲]');
+            } else {
+              const codes = bound.map(bp => bp.code || ('#' + bp.id));
+              const head = codes.slice(0, 2).join(', ');
+              const extra = Math.max(0, cnt - Math.min(2, codes.length));
+              if (head) {
+                parts.push('[已占 ' + cnt + ': ' + head + (extra > 0 ? (' +' + extra) : '') + ']');
+              } else {
+                parts.push('[已占 ' + cnt + ']');
+              }
+            }
+          }
+          parts.push(n.name, (n.protocol || '').toUpperCase());
           const loc = [n.last_country, n.last_city].filter(Boolean).join('/');
           if (loc) parts.push('[' + loc + ']');
           if (n.last_latency_ms != null) parts.push(n.last_latency_ms + 'ms');
@@ -10051,7 +11252,7 @@
         applyUpdaterConfig(cfg) {
           const c = cfg || {};
           this.updaterConfig = {
-            current_version: String(c.current_version || this.systemStatus.app_version || '1.4.1'),
+            current_version: String(c.current_version || this.systemStatus.app_version || '1.5.0'),
             host_os: String(c.host_os || this.systemStatus.host_os || 'windows'),
             arch: String(c.arch || 'x64'),
             auto_check_on_startup: c.auto_check_on_startup !== false,
@@ -10542,11 +11743,14 @@
           if (this.remoteLoginOpen) return;
           if (this.ctxMenu.open) { this.closeInputContextMenu(); return; }
           if (this.rowMenu.open) { this.closeRowMenu(); return; }
+          if (this.nodeBoundPopover.open) { this.closeNodeBoundPopover(); return; }
           if (this.colPickerOpen) { this.colPickerOpen = false; return; }
           if (this.inlineMetaEdit.id !== null) { this.cancelInlineMetaEdit(); return; }
           if (this.tzDropdownOpen || this.langDropdownOpen) { this.closeComboMenus(); return; }
           if (this.modals.deleteConfirm) { if (!this.deleting) this.modals.deleteConfirm = false; return; }
           if (this.modals.directWarn) { this.cancelDirectWarn(); return; }
+          if (this.modals.networkSettings && this.modals.ipReport) { if (!this.savingNetworkSettings) this.modals.networkSettings = false; return; }
+          if (this.modals.ipReport) { if (!this.ipReport.loading && !this.ipReport.syncing) this.modals.ipReport = false; return; }
           if (this.modals.quickMeta) { if (!this.savingQuickMeta) this.modals.quickMeta = false; return; }
           if (this.modals.modInspect) { this.closeModInspectModal(); return; }
           if (this.modals.cloudConflict) { if (!this.cloudResolvingConflict) this.modals.cloudConflict = false; return; }
@@ -10561,6 +11765,7 @@
           if (this.modals.cloudSync) { if (!this.cloudSyncBusy) this.modals.cloudSync = false; return; }
           if (this.modals.updater) { this.closeUpdaterModal(); return; }
           if (this.modals.localApi) { if (!this.savingLocalApi) this.modals.localApi = false; return; }
+          if (this.modals.networkSettings) { if (!this.savingNetworkSettings) this.modals.networkSettings = false; return; }
           if (this.modals.mods) { this.modals.mods = false; return; }
           if (this.modals.group) { this.modals.group = false; return; }
           if (this.modals.import) { this.closeImport(); return; }

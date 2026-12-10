@@ -56,6 +56,8 @@ ALLOWED_REMOTE_RPC_METHODS: frozenset[str] = frozenset(
         # System & Vault
         "get_system_status",
         "get_supported_protocols",
+        "get_network_settings",
+        "update_network_settings",
         "set_vault_root",
         "init_local_vault",
         "retry_vault_mount",
@@ -94,6 +96,7 @@ ALLOWED_REMOTE_RPC_METHODS: frozenset[str] = frozenset(
         "stop_profile",
         "probe_profile",
         "probe_all_profiles",
+        "open_ip2location_in_profile",
         "batch_open_profiles",
         "batch_close_profiles",
         "batch_move_profiles_group",
@@ -1177,8 +1180,19 @@ class LocalAPIServer:
         # 3. Proxy Nodes (sanitized summary without raw URI secrets)
         if method == "GET" and path == "/api/v1/nodes":
             ng_raw = _q("group_id")
-            ng_id = int(ng_raw) if (ng_raw is not None and ng_raw.strip() != "") else None
-            resp = api.list_nodes(group_id=ng_id)
+            try:
+                ng_id = int(ng_raw) if (ng_raw is not None and ng_raw.strip() != "") else None
+            except ValueError:
+                return 400, {"ok": False, "data": None, "error": f"无效的 group_id 参数: {ng_raw!r}"}
+            search = _q("search", "") or ""
+            protocol = _q("protocol", "") or ""
+            occupancy = (_q("occupancy", "all") or "all").strip().lower()
+            resp = api.list_nodes(
+                search=search,
+                protocol=protocol,
+                group_id=ng_id,
+                occupancy=occupancy,
+            )
             if not resp.get("ok"):
                 return 400, resp
             sanitized = [
@@ -1195,6 +1209,15 @@ class LocalAPIServer:
                     "last_city": n.get("last_city"),
                     "last_timezone": n.get("last_timezone"),
                     "last_latency_ms": n.get("last_latency_ms"),
+                    "last_asn": n.get("last_asn"),
+                    "last_isp": n.get("last_isp"),
+                    "last_usage_type": n.get("last_usage_type"),
+                    "last_is_proxy": n.get("last_is_proxy"),
+                    "last_is_hosting": n.get("last_is_hosting"),
+                    "last_cf_colo": n.get("last_cf_colo"),
+                    "last_ip_risk": n.get("last_ip_risk"),
+                    "bound_profile_count": int(n.get("bound_profile_count") or 0),
+                    "bound_profiles": list(n.get("bound_profiles") or []),
                 }
                 for n in (resp.get("data") or [])
             ]
