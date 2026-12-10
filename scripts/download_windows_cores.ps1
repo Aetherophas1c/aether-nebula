@@ -1,7 +1,9 @@
 <#
 .SYNOPSIS
-    Downloads and SHA-256 verifies official Windows proxy cores (xray.exe + mihomo.exe)
-    for x64 (x86-64) or arm64 into PrivateBrowserManager\bin\.
+    Downloads and SHA-256 + PE-Machine verifies official Windows proxy cores
+    (xray.exe + mihomo.exe) for x64 (AMD64 / 0x8664) or arm64 (ARM64 / 0xAA64)
+    into an architecture-isolated cache directory:
+        PrivateBrowserManager\bin\cache\win-<arch>\
 #>
 [CmdletBinding()]
 param(
@@ -18,12 +20,59 @@ $ErrorActionPreference = "Stop"
 [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12 -bor [Net.SecurityProtocolType]::Tls13
 
 $NormArch = if ($Arch -eq "arm64") { "arm64" } else { "x64" }
+$ExpectedMachine = if ($NormArch -eq "arm64") { 0xAA64 } else { 0x8664 }
+$ExpectedMachineName = if ($NormArch -eq "arm64") { "ARM64 (0xAA64)" } else { "AMD64 (0x8664)" }
 $XrayZipName = if ($NormArch -eq "arm64") { "Xray-windows-arm64-v8a.zip" } else { "Xray-windows-64.zip" }
 $MihomoPrefix = if ($NormArch -eq "arm64") { "mihomo-windows-arm64" } else { "mihomo-windows-amd64" }
 
+function Get-WindowsPEMachine {
+    param([string]$FilePath)
+
+    if (-not (Test-Path -LiteralPath $FilePath -PathType Leaf)) {
+        return $null
+    }
+    $fs = [System.IO.File]::OpenRead($FilePath)
+    try {
+        if ($fs.Length -lt 64) { return $null }
+        $br = [System.IO.BinaryReader]::new($fs)
+        try {
+            if ($br.ReadUInt16() -ne 0x5A4D) { return $null }
+            $fs.Seek(0x3C, [System.IO.SeekOrigin]::Begin) | Out-Null
+            $peOffset = $br.ReadInt32()
+            if ($peOffset -lt 0 -or ($peOffset + 6) -gt $fs.Length) { return $null }
+            $fs.Seek($peOffset, [System.IO.SeekOrigin]::Begin) | Out-Null
+            if ($br.ReadUInt32() -ne 0x00004550) { return $null }
+            return $br.ReadUInt16()
+        }
+        finally {
+            $br.Dispose()
+        }
+    }
+    finally {
+        $fs.Dispose()
+    }
+}
+
+function Assert-WindowsPEArch {
+    param(
+        [string]$FilePath,
+        [UInt16]$RequiredMachine,
+        [string]$Label
+    )
+    $actual = Get-WindowsPEMachine -FilePath $FilePath
+    if ($null -eq $actual) {
+        throw "PE architecture gate FAILED for $Label ($FilePath): file missing or not a valid Windows PE."
+    }
+    if ($actual -ne $RequiredMachine) {
+        throw ("PE architecture mismatch for {0} ({1}): expected 0x{2:X4}, found 0x{3:X4}." -f $Label, $FilePath, $RequiredMachine, $actual)
+    }
+    Write-Host ("  [OK] PE Machine verified ({0}): {1} -> 0x{2:X4}" -f $ExpectedMachineName, $Label, $actual) -ForegroundColor Green
+}
+
 $RepoRoot = Split-Path -Path $PSScriptRoot -Parent
 if ([string]::IsNullOrWhiteSpace($OutDir)) {
-    $OutDir = Join-Path -Path $RepoRoot -ChildPath "PrivateBrowserManager\bin"
+    # Architecture-isolated cache directory: never share PrivateBrowserManager\bin across x64 & arm64
+    $OutDir = Join-Path -Path $RepoRoot -ChildPath ("PrivateBrowserManager\bin\cache\win-" + $NormArch)
 }
 New-Item -ItemType Directory -Path $OutDir -Force | Out-Null
 
@@ -65,15 +114,22 @@ try {
 
     $xrayExtract = Join-Path $TmpDir "xray_extract"
     Expand-Archive -LiteralPath $xrayZip -DestinationPath $xrayExtract -Force
-    Copy-Item -LiteralPath (Join-Path $xrayExtract "xray.exe") -Destination (Join-Path $OutDir "xray.exe") -Force
+    $xrayDst = Join-Path $OutDir "xray.exe"
+    Copy-Item -LiteralPath (Join-Path $xrayExtract "xray.exe") -Destination $xrayDst -Force
+    Assert-WindowsPEArch -FilePath $xrayDst -RequiredMachine $ExpectedMachine -Label "xray.exe"
 
     Write-Host "[2/2] Downloading official MetaCubeX/mihomo ($MihomoPrefix)..." -ForegroundColor Cyan
     $mihomoRel = Invoke-RestMethod -Uri "https://api.github.com/repos/MetaCubeX/mihomo/releases/latest" -Headers $Headers
     $mihomoAsset = $mihomoRel.assets | Where-Object {
-        $_.name -like "$MihomoPrefix-v*.zip" -and
-        $_.name -notlike "*compatible*" -and
-        $_.name -notlike "*go120*"
+        $_.name -match ("^" + [regex]::Escape($MihomoPrefix) + "-v\d+\.\d+(\.\d+)?\.zip$")
     } | Select-Object -First 1
+    if ($null -eq $mihomoAsset) {
+        $mihomoAsset = $mihomoRel.assets | Where-Object {
+            $_.name -like "$MihomoPrefix-v*.zip" -and
+            $_.name -notlike "*compatible*" -and
+            $_.name -notlike "*go12*"
+        } | Select-Object -First 1
+    }
     if ($null -eq $mihomoAsset) {
         $mihomoAsset = $mihomoRel.assets | Where-Object { $_.name -like "$MihomoPrefix*.zip" } | Select-Object -First 1
     }
@@ -98,8 +154,11 @@ try {
     if ($null -eq $mihomoExe) {
         throw "Extracted mihomo archive contained no .exe file"
     }
-    Copy-Item -LiteralPath $mihomoExe.FullName -Destination (Join-Path $OutDir "mihomo.exe") -Force
-    Write-Host "[OK] Windows ($NormArch) proxy cores installed in $OutDir" -ForegroundColor Green
+    $mihomoDst = Join-Path $OutDir "mihomo.exe"
+    Copy-Item -LiteralPath $mihomoExe.FullName -Destination $mihomoDst -Force
+    Assert-WindowsPEArch -FilePath $mihomoDst -RequiredMachine $ExpectedMachine -Label "mihomo.exe"
+
+    Write-Host "[OK] Windows ($NormArch) proxy cores installed & PE-verified in $OutDir" -ForegroundColor Green
 }
 finally {
     if (Test-Path -LiteralPath $TmpDir) {

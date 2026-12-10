@@ -735,3 +735,174 @@ def test_win10_webview2_prerequisites_and_bundled_runtime_detection(tmp_path: Pa
         empty_app, platform_name="win32", winreg_mod=reg_wv2_ok, env={}
     )
     assert ok is True and rt is None and msg is None
+
+
+def _make_fake_pe(machine: int) -> bytes:
+    import struct
+
+    buf = bytearray(128)
+    buf[0:2] = b"MZ"
+    struct.pack_into("<I", buf, 0x3C, 0x40)
+    buf[0x40:0x44] = b"PE\x00\x00"
+    struct.pack_into("<H", buf, 0x44, machine)
+    return bytes(buf)
+
+
+def _make_fake_elf(e_machine: int, *, little_endian: bool = True) -> bytes:
+    import struct
+
+    buf = bytearray(64)
+    buf[0:4] = b"\x7fELF"
+    buf[4] = 2  # ELFCLASS64
+    buf[5] = 1 if little_endian else 2
+    endian = "<" if little_endian else ">"
+    struct.pack_into(f"{endian}H", buf, 18, e_machine)
+    return bytes(buf)
+
+
+def _make_fake_macho(cputype: int) -> bytes:
+    import struct
+
+    buf = bytearray(32)
+    struct.pack_into("<I", buf, 0, 0xFEEDFACF)
+    struct.pack_into("<I", buf, 4, cputype)
+    return bytes(buf)
+
+
+def test_binary_arch_gate_pe_and_elf_and_macho(tmp_path: Path) -> None:
+    import importlib.util
+    import subprocess
+    import sys
+
+    mod_path = REPO_ROOT / "scripts" / "verify_binary_arch.py"
+    assert mod_path.is_file()
+    spec = importlib.util.spec_from_file_location("verify_binary_arch", mod_path)
+    assert spec and spec.loader
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+
+    # 1. Windows PE single-file & full bundle gate (x64 vs arm64)
+    win_x64_stage = tmp_path / "staging-win-x64"
+    (win_x64_stage / "bin" / "chromium").mkdir(parents=True)
+    for rel in (
+        "Nebula.exe",
+        "bin/xray.exe",
+        "bin/mihomo.exe",
+        "bin/chromium/chrome.exe",
+        "bin/chromium/chrome.dll",
+    ):
+        (win_x64_stage / rel).write_bytes(_make_fake_pe(0x8664))
+
+    res_x64 = mod.verify_windows_bundle_dir(win_x64_stage, "x64")
+    assert res_x64["Nebula.exe"] == "PE:AMD64(0x8664)"
+    assert res_x64["bin/xray.exe"] == "PE:AMD64(0x8664)"
+    assert res_x64["bin/mihomo.exe"] == "PE:AMD64(0x8664)"
+    assert res_x64["bin/chromium/chrome.exe"] == "PE:AMD64(0x8664)"
+    assert res_x64["bin/chromium/chrome.dll"] == "PE:AMD64(0x8664)"
+
+    # Exact regression for v1.5.0 bug: ARM64 xray.exe/mihomo.exe mixed into x64 bundle MUST fail
+    (win_x64_stage / "bin" / "xray.exe").write_bytes(_make_fake_pe(0xAA64))
+    with pytest.raises(ValueError, match="bin/xray.exe"):
+        mod.verify_windows_bundle_dir(win_x64_stage, "x64")
+
+    # Restore xray.exe, contaminate chrome.dll with i386 -> MUST fail
+    (win_x64_stage / "bin" / "xray.exe").write_bytes(_make_fake_pe(0x8664))
+    (win_x64_stage / "bin" / "chromium" / "chrome.dll").write_bytes(_make_fake_pe(0x014C))
+    with pytest.raises(ValueError, match="chrome.dll"):
+        mod.verify_windows_bundle_dir(win_x64_stage, "x64")
+
+    # Clean Windows arm64 bundle passes, x64 mihomo.exe mixed in fails
+    win_arm64_stage = tmp_path / "staging-win-arm64"
+    (win_arm64_stage / "bin" / "chromium").mkdir(parents=True)
+    for rel in (
+        "Nebula.exe",
+        "bin/xray.exe",
+        "bin/mihomo.exe",
+        "bin/chromium/chrome.exe",
+        "bin/chromium/chrome.dll",
+    ):
+        (win_arm64_stage / rel).write_bytes(_make_fake_pe(0xAA64))
+    res_arm64 = mod.verify_windows_bundle_dir(win_arm64_stage, "arm64")
+    assert all(v == "PE:ARM64(0xAA64)" for v in res_arm64.values())
+
+    (win_arm64_stage / "bin" / "mihomo.exe").write_bytes(_make_fake_pe(0x8664))
+    with pytest.raises(ValueError, match="bin/mihomo.exe"):
+        mod.verify_windows_bundle_dir(win_arm64_stage, "arm64")
+
+    # 2. Linux ELF gate (x64 EM_X86_64=62 vs arm64 EM_AARCH64=183)
+    lin_x64_stage = tmp_path / "staging-linux-x64"
+    (lin_x64_stage / "bin" / "chromium").mkdir(parents=True)
+    for rel in ("aether-nebula", "bin/xray", "bin/mihomo", "bin/chromium/chrome"):
+        (lin_x64_stage / rel).write_bytes(_make_fake_elf(62))
+    res_lin_x64 = mod.verify_linux_bundle_dir(lin_x64_stage, "x64", require_bundled_cores=True)
+    assert res_lin_x64["aether-nebula"] == "ELF:EM_X86_64(62)"
+    assert res_lin_x64["bin/xray"] == "ELF:EM_X86_64(62)"
+    assert res_lin_x64["bin/mihomo"] == "ELF:EM_X86_64(62)"
+    assert res_lin_x64["bin/chromium/chrome"] == "ELF:EM_X86_64(62)"
+
+    # Mix arm64 xray into linux-x64 -> MUST fail
+    (lin_x64_stage / "bin" / "xray").write_bytes(_make_fake_elf(183))
+    with pytest.raises(ValueError, match="bin/xray"):
+        mod.verify_linux_bundle_dir(lin_x64_stage, "x64", require_bundled_cores=True)
+
+    # Linux arm64 portable wrapper (#!/bin/sh + bundled python3) + aarch64 cores -> PASS
+    lin_arm64_stage = tmp_path / "staging-linux-arm64"
+    (lin_arm64_stage / "bin" / "chromium").mkdir(parents=True)
+    (lin_arm64_stage / "python" / "bin").mkdir(parents=True)
+    (lin_arm64_stage / "aether-nebula").write_text("#!/bin/sh\nexec \"$DIR/python/bin/python3\"\n", encoding="utf-8")
+    (lin_arm64_stage / "python" / "bin" / "python3").write_bytes(_make_fake_elf(183))
+    for rel in ("bin/xray", "bin/mihomo", "bin/chromium/chrome"):
+        (lin_arm64_stage / rel).write_bytes(_make_fake_elf(183))
+    res_lin_arm64 = mod.verify_linux_bundle_dir(lin_arm64_stage, "arm64", require_bundled_cores=True)
+    assert res_lin_arm64["python/bin/python3"] == "ELF:EM_AARCH64(183)"
+    assert res_lin_arm64["bin/chromium/chrome"] == "ELF:EM_AARCH64(183)"
+
+    # 3. Mach-O header verification
+    mac_arm_bin = tmp_path / "xray_arm64"
+    mac_arm_bin.write_bytes(_make_fake_macho(0x0100000C))
+    assert mod.verify_macho_arch(mac_arm_bin, "arm64") == "MachO:arm64"
+    with pytest.raises(ValueError, match="Mach-O architecture mismatch"):
+        mod.verify_macho_arch(mac_arm_bin, "x64")
+
+    # 4. CLI exit codes (0 on match, non-zero on mismatch)
+    ok_proc = subprocess.run(
+        [sys.executable, str(mod_path), "--platform", "linux", "--arch", "arm64", "--dir", str(lin_arm64_stage), "--require-cores"],
+        capture_output=True,
+        text=True,
+    )
+    assert ok_proc.returncode == 0, ok_proc.stderr
+
+    bad_proc = subprocess.run(
+        [sys.executable, str(mod_path), "--platform", "windows", "--arch", "arm64", "--dir", str(win_arm64_stage)],
+        capture_output=True,
+        text=True,
+    )
+    assert bad_proc.returncode != 0
+
+
+def test_build_scripts_enforce_arch_gates_and_isolated_core_caches() -> None:
+    inst_ps1 = (REPO_ROOT / "scripts" / "build_installer.ps1").read_text(encoding="utf-8")
+    assert "Assert-WindowsPEArch" in inst_ps1
+    assert "0x8664" in inst_ps1
+    assert "0xAA64" in inst_ps1
+    assert "chrome.dll" in inst_ps1
+    assert 'bin\\cache\\win-' in inst_ps1
+    assert "staging-win-$Arch" in inst_ps1
+
+    dl_win_ps1 = (REPO_ROOT / "scripts" / "download_windows_cores.ps1").read_text(encoding="utf-8")
+    assert "Assert-WindowsPEArch" in dl_win_ps1
+    assert 'bin\\cache\\win-' in dl_win_ps1
+
+    lin_sh = (REPO_ROOT / "scripts" / "build_linux_app.sh").read_text(encoding="utf-8")
+    assert "verify_binary_arch.py" in lin_sh
+    assert "bin/cache/linux-${ARCH}" in lin_sh
+    assert "build_pyinstaller_linux_${ARCH}" in lin_sh
+
+    dl_lin_sh = (REPO_ROOT / "scripts" / "download_linux_cores.sh").read_text(encoding="utf-8")
+    assert "verify_binary_arch.py" in dl_lin_sh
+    assert "bin/cache/linux-${ARCH_TAG}" in dl_lin_sh
+
+    iss = (REPO_ROOT / "installer" / "Nebula.iss").read_text(encoding="utf-8")
+    assert "#ifndef StagingDir" in iss
+    assert '{#StagingDir}\\bin\\xray.exe' in iss
+    assert '{#StagingDir}\\bin\\mihomo.exe' in iss

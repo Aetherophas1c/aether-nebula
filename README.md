@@ -41,8 +41,8 @@ Visit **[GitHub Releases (`v1.5.0`)](https://github.com/Aetherophas1c/aether-neb
 
 | OS & Architecture | Installer / Portable Direct Link | Size |
 | :--- | :--- | ---: |
-| **Windows x64 (Installer, Recommended)** | [Aether-Nebula-Setup-1.5.0-x64.exe](https://github.com/Aetherophas1c/aether-nebula/releases/download/v1.5.0/Aether-Nebula-Setup-1.5.0-x64.exe) | 223 MB |
-| **Windows x64 (Portable)** | [Aether-Nebula-v1.5.0-win-x64-portable.zip](https://github.com/Aetherophas1c/aether-nebula/releases/download/v1.5.0/Aether-Nebula-v1.5.0-win-x64-portable.zip) | 296 MB |
+| **Windows x64 (Installer, Recommended)** | [Aether-Nebula-Setup-1.5.0-x64.exe](https://github.com/Aetherophas1c/aether-nebula/releases/download/v1.5.0/Aether-Nebula-Setup-1.5.0-x64.exe) | 225 MB |
+| **Windows x64 (Portable)** | [Aether-Nebula-v1.5.0-win-x64-portable.zip](https://github.com/Aetherophas1c/aether-nebula/releases/download/v1.5.0/Aether-Nebula-v1.5.0-win-x64-portable.zip) | 299 MB |
 | **Windows ARM64 (Installer)** | [Aether-Nebula-Setup-1.5.0-arm64.exe](https://github.com/Aetherophas1c/aether-nebula/releases/download/v1.5.0/Aether-Nebula-Setup-1.5.0-arm64.exe) | 212 MB |
 | **Windows ARM64 (Portable)** | [Aether-Nebula-v1.5.0-win-arm64-portable.zip](https://github.com/Aetherophas1c/aether-nebula/releases/download/v1.5.0/Aether-Nebula-v1.5.0-win-arm64-portable.zip) | 288 MB |
 | **macOS Apple Silicon (`arm64`)** | [Aether-Nebula-v1.5.0-macos-arm64.dmg](https://github.com/Aetherophas1c/aether-nebula/releases/download/v1.5.0/Aether-Nebula-v1.5.0-macos-arm64.dmg) | 278 MB |
@@ -96,7 +96,7 @@ Open **Mods → Mod Store** inside the desktop app to inspect permissions, verif
 │   ├── main.py                     # Zero-HTTP-port PyWebView entrypoint, single-instance lock & --mcp CLI
 │   ├── mods/_template/             # Official Mod scaffold template (zero built-in Mods by default)
 │   ├── ui/ & assets/               # 100% offline frontend HTML & CSS (zero external URLs)
-│   └── tests/                      # Automated unit, integration & security-audit test suite (438+ pytest cases)
+│   └── tests/                      # Automated unit, integration & security-audit test suite (456+ pytest cases)
 ├── chromium-patches/README.md      # Browser engine distribution policy (v1.5.0+ closed core / v1.4.1 MIT archive)
 ├── mods/                           # Community featured Mod source code (ai_login / gpt_reset)
 ├── mod-store/                      # Mod Store catalog (catalog.json), categories, JSON Schema & submissions

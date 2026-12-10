@@ -13,7 +13,7 @@ set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO_ROOT="$(cd "$SCRIPT_DIR/.." && pwd)"
-OUT_DIR="$REPO_ROOT/PrivateBrowserManager/bin"
+OUT_DIR=""
 
 ARCH=""
 XRAY_VERSION="latest"
@@ -44,19 +44,27 @@ if [[ -z "$ARCH" ]]; then
 fi
 
 case "$ARCH" in
-  arm64)
+  arm64|aarch64)
+    ARCH="arm64"
+    MACOS_ARCH_TAG="arm64"
     XRAY_ASSET="Xray-macos-arm64-v8a.zip"
     MIHOMO_PREFIX="mihomo-darwin-arm64-v"
     ;;
-  amd64)
+  amd64|x86_64|x64)
+    ARCH="amd64"
+    MACOS_ARCH_TAG="x86_64"
     XRAY_ASSET="Xray-macos-64.zip"
     MIHOMO_PREFIX="mihomo-darwin-amd64-v"
     ;;
   *)
-    echo "[ERROR] --arch must be 'arm64' or 'amd64' (got: $ARCH)" >&2
+    echo "[ERROR] --arch must be 'arm64' or 'amd64'/'x86_64' (got: $ARCH)" >&2
     exit 2
     ;;
 esac
+
+if [[ -z "$OUT_DIR" ]]; then
+  OUT_DIR="$REPO_ROOT/PrivateBrowserManager/bin/cache/macos-${MACOS_ARCH_TAG}"
+fi
 
 for tool in curl python3 unzip gunzip; do
   if ! command -v "$tool" >/dev/null 2>&1; then
@@ -155,7 +163,8 @@ fi
 cp -f "$TMP_DIR/xray_extract/xray" "$OUT_DIR/xray"
 chmod 755 "$OUT_DIR/xray"
 strip_quarantine "$OUT_DIR/xray"
-echo "[OK] Installed: $OUT_DIR/xray"
+python3 "$SCRIPT_DIR/verify_binary_arch.py" --file "$OUT_DIR/xray" --format macho --arch "$MACOS_ARCH_TAG" --label "xray"
+echo "[OK] Installed & Mach-O verified: $OUT_DIR/xray"
 file "$OUT_DIR/xray" || true
 
 # ------------------------------------------------------------------------------
@@ -223,7 +232,8 @@ PYEOF
   gunzip -c "$MIHOMO_GZ" > "$OUT_DIR/mihomo"
   chmod 755 "$OUT_DIR/mihomo"
   strip_quarantine "$OUT_DIR/mihomo"
-  echo "[OK] Installed: $OUT_DIR/mihomo"
+  python3 "$SCRIPT_DIR/verify_binary_arch.py" --file "$OUT_DIR/mihomo" --format macho --arch "$MACOS_ARCH_TAG" --label "mihomo"
+  echo "[OK] Installed & Mach-O verified: $OUT_DIR/mihomo"
   file "$OUT_DIR/mihomo" || true
 fi
 

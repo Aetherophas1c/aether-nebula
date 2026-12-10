@@ -10,7 +10,9 @@
 #   dist/Aether-Nebula-v<ver>-linux-<arch>.tar.gz
 #
 # Usage:
-#   ./scripts/build_linux_app.sh [--bundle-binaries] [--python python3] [--keep-build]
+#   ./scripts/build_linux_app.sh [--arch x64|arm64] [--cores-dir DIR]
+#                                [--chromium-dir DIR] [--bundle-binaries]
+#                                [--python python3] [--keep-build]
 # ==============================================================================
 set -euo pipefail
 
@@ -25,11 +27,17 @@ MODS_DIR="$PKG_DIR/mods"
 APP_BIN_NAME="aether-nebula"
 APP_DISPLAY_NAME="Aether Nebula"
 PYTHON_BIN="${PYTHON_BIN:-python3}"
+ARCH="${ARCH:-}"
+CORES_DIR=""
+CHROMIUM_DIR=""
 BUNDLE_BINARIES=0
 KEEP_BUILD=0
 
 while [[ $# -gt 0 ]]; do
   case "$1" in
+    --arch) ARCH="${2:-}"; shift 2 ;;
+    --cores-dir) CORES_DIR="${2:-}"; shift 2 ;;
+    --chromium-dir) CHROMIUM_DIR="${2:-}"; shift 2 ;;
     --python) PYTHON_BIN="${2:-python3}"; shift 2 ;;
     --bundle-binaries) BUNDLE_BINARIES=1; shift ;;
     --keep-build) KEEP_BUILD=1; shift ;;
@@ -38,9 +46,12 @@ while [[ $# -gt 0 ]]; do
 Usage: ./scripts/build_linux_app.sh [options]
 
 Options:
+  --arch ARCH         Target Linux architecture: x64 or arm64 (default: host uname -m)
+  --cores-dir DIR     Explicit arch-isolated proxy cores dir (default: PrivateBrowserManager/bin/cache/linux-<arch>)
+  --chromium-dir DIR  Explicit Chromium runtime dir (default: PrivateBrowserManager/bin/cache/linux-<arch>/chromium)
   --python PATH       Python 3 interpreter to use (default: python3)
-  --bundle-binaries   Bundle bin/xray, bin/mihomo, and bin/chromium/* next to executable
-  --keep-build        Retain intermediate build_pyinstaller_linux/ directory
+  --bundle-binaries   Bundle bin/xray, bin/mihomo, and bin/chromium/* next to executable (ELF arch-gated)
+  --keep-build        Retain intermediate build_pyinstaller_linux_<arch>/ directory
 EOF
       exit 0
       ;;
@@ -53,16 +64,39 @@ if [[ "$(uname -s)" != "Linux" ]]; then
   exit 1
 fi
 
-case "$(uname -m)" in
-  x86_64|amd64)  ARCH="x64" ;;
-  aarch64|arm64) ARCH="arm64" ;;
-  *) echo "[ERROR] Unsupported Linux architecture: $(uname -m)" >&2; exit 1 ;;
+ARCH="${ARCH:-$(uname -m)}"
+case "$ARCH" in
+  x64|x86_64|amd64) ARCH="x64" ;;
+  arm64|aarch64)    ARCH="arm64" ;;
+  *) echo "[ERROR] Unsupported Linux target architecture: '$ARCH' (expected x64 or arm64)." >&2; exit 1 ;;
 esac
+
+if [[ -z "$CORES_DIR" ]]; then
+  CORES_DIR="$PKG_DIR/bin/cache/linux-${ARCH}"
+fi
+if [[ -z "$CHROMIUM_DIR" ]]; then
+  if [[ -x "$PKG_DIR/bin/cache/linux-${ARCH}/chromium/chrome" ]]; then
+    CHROMIUM_DIR="$PKG_DIR/bin/cache/linux-${ARCH}/chromium"
+  else
+    CHROMIUM_DIR="$PKG_DIR/bin/chromium"
+  fi
+fi
+
+verify_elf_arch() {
+  local bin_path="$1"
+  local expected_arch="$2"
+  local label="${3:-$bin_path}"
+  "$PYTHON_BIN" "$SCRIPT_DIR/verify_binary_arch.py" \
+    --file "$bin_path" \
+    --format elf \
+    --arch "$expected_arch" \
+    --label "$label"
+}
 
 APP_VERSION="$(sed -n 's/^APP_VERSION[[:space:]]*=[[:space:]]*["'\'']\([^"'\'']*\)["'\''].*/\1/p' "$PKG_DIR/api.py" | head -n 1)"
 APP_VERSION="${APP_VERSION:-1.5.0}"
 
-BUILD_ROOT="$REPO_ROOT/build_pyinstaller_linux"
+BUILD_ROOT="$REPO_ROOT/build_pyinstaller_linux_${ARCH}"
 DIST_WORK="$BUILD_ROOT/dist"
 WORK_DIR="$BUILD_ROOT/work"
 SPEC_DIR="$BUILD_ROOT/spec"
@@ -242,30 +276,31 @@ EOF
 if (( BUNDLE_BINARIES == 1 )); then
   mkdir -p "$STAGE_DIR/bin"
   for bin_name in xray mihomo; do
-    if [[ -f "$PKG_DIR/bin/$bin_name" ]]; then
-      cp -f "$PKG_DIR/bin/$bin_name" "$STAGE_DIR/bin/$bin_name"
-      chmod 755 "$STAGE_DIR/bin/$bin_name"
-      echo "  [BUNDLED] bin/$bin_name"
-    else
-      echo "  [WARN] Missing $PKG_DIR/bin/$bin_name (run ./scripts/download_linux_cores.sh --arch $ARCH first)"
-    fi
-  done
-  if [[ -x "$PKG_DIR/bin/chromium/chrome" ]]; then
-    if [[ ! -f "$PKG_DIR/bin/chromium/chrome_crashpad_handler" ]]; then
-      echo "[ERROR] Missing required Linux Chromium runtime helper: $PKG_DIR/bin/chromium/chrome_crashpad_handler" >&2
+    if [[ ! -f "$CORES_DIR/$bin_name" ]]; then
+      echo "[ERROR] Missing arch-isolated Linux ($ARCH) proxy core: $CORES_DIR/$bin_name" >&2
+      echo "        Run './scripts/download_linux_cores.sh --arch $ARCH' first (shared PrivateBrowserManager/bin is intentionally not reused across architectures)." >&2
       exit 1
     fi
-    mkdir -p "$STAGE_DIR/bin/chromium"
-    cp -a "$PKG_DIR/bin/chromium/." "$STAGE_DIR/bin/chromium/"
-    chmod 755 "$STAGE_DIR/bin/chromium/chrome" "$STAGE_DIR/bin/chromium/chrome_crashpad_handler"
-    if [[ -f "$STAGE_DIR/bin/chromium/chromedriver" ]]; then
-      chmod 755 "$STAGE_DIR/bin/chromium/chromedriver"
-    fi
-    find "$STAGE_DIR/bin/chromium" -type f -name "*.pdb" -delete
-    echo "  [BUNDLED] bin/chromium/chrome (+ chrome_crashpad_handler)"
-  else
-    echo "  [WARN] Missing $PKG_DIR/bin/chromium/chrome"
+    cp -f "$CORES_DIR/$bin_name" "$STAGE_DIR/bin/$bin_name"
+    chmod 755 "$STAGE_DIR/bin/$bin_name"
+    echo "  [BUNDLED] bin/$bin_name (from $CORES_DIR)"
+  done
+  if [[ ! -x "$CHROMIUM_DIR/chrome" ]]; then
+    echo "[ERROR] Missing required Linux ($ARCH) Chromium binary: $CHROMIUM_DIR/chrome" >&2
+    exit 1
   fi
+  if [[ ! -f "$CHROMIUM_DIR/chrome_crashpad_handler" ]]; then
+    echo "[ERROR] Missing required Linux Chromium runtime helper: $CHROMIUM_DIR/chrome_crashpad_handler" >&2
+    exit 1
+  fi
+  mkdir -p "$STAGE_DIR/bin/chromium"
+  cp -a "$CHROMIUM_DIR/." "$STAGE_DIR/bin/chromium/"
+  chmod 755 "$STAGE_DIR/bin/chromium/chrome" "$STAGE_DIR/bin/chromium/chrome_crashpad_handler"
+  if [[ -f "$STAGE_DIR/bin/chromium/chromedriver" ]]; then
+    chmod 755 "$STAGE_DIR/bin/chromium/chromedriver"
+  fi
+  find "$STAGE_DIR/bin/chromium" -type f -name "*.pdb" -delete
+  echo "  [BUNDLED] bin/chromium/chrome (+ chrome_crashpad_handler)"
   if [[ -d "$PKG_DIR/bin/fonts" ]]; then
     mkdir -p "$STAGE_DIR/bin/fonts"
     cp -a "$PKG_DIR/bin/fonts/." "$STAGE_DIR/bin/fonts/"
@@ -275,9 +310,18 @@ fi
 
 echo ""
 echo "=================================================================="
-echo "[4/4] Packaging .tar.gz & Computing SHA-256"
+echo "[4/4] Mandatory ELF e_machine Architecture Gate & .tar.gz Packaging ($ARCH)"
 echo "=================================================================="
 file "$STAGE_DIR/$APP_BIN_NAME" || true
+if (( BUNDLE_BINARIES == 1 )); then
+  "$PYTHON_BIN" "$SCRIPT_DIR/verify_binary_arch.py" \
+    --platform linux \
+    --arch "$ARCH" \
+    --dir "$STAGE_DIR" \
+    --require-cores
+else
+  verify_elf_arch "$STAGE_DIR/$APP_BIN_NAME" "$ARCH" "$APP_BIN_NAME"
+fi
 ARCHIVE_PATH="$FINAL_DIST/${BUNDLE_DIR_NAME}.tar.gz"
 rm -f "$ARCHIVE_PATH"
 tar -C "$BUILD_ROOT" -czf "$ARCHIVE_PATH" "$BUNDLE_DIR_NAME"

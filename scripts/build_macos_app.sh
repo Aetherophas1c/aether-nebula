@@ -28,6 +28,7 @@ APP_BUNDLE_ID="com.aetherophasic.aethernebula"
 
 PYTHON_BIN="${PYTHON_BIN:-python3}"
 ARCH="${ARCH:-}"
+CORES_DIR=""
 BUNDLE_BINARIES=0
 CREATE_DMG=0
 KEEP_BUILD=0
@@ -35,6 +36,7 @@ KEEP_BUILD=0
 while [[ $# -gt 0 ]]; do
   case "$1" in
     --arch) ARCH="${2:-}"; shift 2 ;;
+    --cores-dir) CORES_DIR="${2:-}"; shift 2 ;;
     --python) PYTHON_BIN="${2:-python3}"; shift 2 ;;
     --bundle-binaries) BUNDLE_BINARIES=1; shift ;;
     --dmg) CREATE_DMG=1; shift ;;
@@ -96,7 +98,11 @@ verify_macho_arch() {
 APP_VERSION="$(sed -n 's/^APP_VERSION[[:space:]]*=[[:space:]]*["'\'']\([^"'\'']*\)["'\''].*/\1/p' "$PKG_DIR/api.py" | head -n 1)"
 APP_VERSION="${APP_VERSION:-1.5.0}"
 
-BUILD_ROOT="$REPO_ROOT/build_pyinstaller_macos"
+if [[ -z "$CORES_DIR" ]]; then
+  CORES_DIR="$PKG_DIR/bin/cache/macos-${ARCH}"
+fi
+
+BUILD_ROOT="$REPO_ROOT/build_pyinstaller_macos_${ARCH}"
 DIST_WORK="$BUILD_ROOT/dist"
 WORK_DIR="$BUILD_ROOT/work"
 SPEC_DIR="$BUILD_ROOT/spec"
@@ -270,13 +276,14 @@ if (( BUNDLE_BINARIES == 1 )); then
   RES_BIN="$BUILT_APP/Contents/Resources/bin"
   mkdir -p "$RES_BIN"
   for bin_name in xray mihomo; do
-    if [[ -f "$PKG_DIR/bin/$bin_name" ]]; then
-      cp -f "$PKG_DIR/bin/$bin_name" "$RES_BIN/$bin_name"
-      chmod 755 "$RES_BIN/$bin_name"
-      echo "  [BUNDLED] bin/$bin_name"
-    else
-      echo "  [WARN] Missing $PKG_DIR/bin/$bin_name (run ./scripts/download_macos_cores.sh first)"
+    if [[ ! -f "$CORES_DIR/$bin_name" ]]; then
+      echo "[ERROR] Missing arch-isolated macOS ($ARCH) proxy core: $CORES_DIR/$bin_name" >&2
+      echo "        Run './scripts/download_macos_cores.sh --arch $ARCH' first." >&2
+      exit 1
     fi
+    cp -f "$CORES_DIR/$bin_name" "$RES_BIN/$bin_name"
+    chmod 755 "$RES_BIN/$bin_name"
+    echo "  [BUNDLED] bin/$bin_name (from $CORES_DIR)"
   done
   if [[ -d "$PKG_DIR/bin/chromium/Chromium.app" ]]; then
     mkdir -p "$RES_BIN/chromium"

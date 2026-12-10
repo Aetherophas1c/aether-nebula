@@ -17,6 +17,7 @@ xray_config.json
 mihomo_config.yaml
 PrivateBrowserManager/config.local.json
 PrivateBrowserManager/Nebula.exe
+PrivateBrowserManager/Nebula-*.exe
 PrivateBrowserManager/bin/
 !PrivateBrowserManager/bin/.gitkeep
 registry/*.local.json
@@ -28,8 +29,11 @@ dist/
 build/
 build_pyinstaller/
 build_pyinstaller_linux/
+build_pyinstaller_linux_*/
 build_pyinstaller_macos/
+build_pyinstaller_macos_*/
 installer/staging/
+installer/staging-*/
 installer/redist/
 
 # Python / OS / IDE caches

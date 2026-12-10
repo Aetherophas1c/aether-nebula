@@ -191,15 +191,15 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           KERNEL_TAG: ${{ inputs.kernel_tag || env.DEFAULT_KERNEL_TAG }}
         run: |
-          New-Item -ItemType Directory -Path "PrivateBrowserManager\bin\chromium" -Force | Out-Null
+          New-Item -ItemType Directory -Path "PrivateBrowserManager\bin\cache\win-x64\chromium" -Force | Out-Null
           $zipPath = Join-Path $env:RUNNER_TEMP "fingerprint-chromium-158.0.8127.36-win-x64-portable.zip"
           gh release download $env:KERNEL_TAG `
             --repo "${{ github.repository }}" `
             --pattern "fingerprint-chromium-158.0.8127.36-win-x64-portable.zip" `
             --dir $env:RUNNER_TEMP
-          Expand-Archive -LiteralPath $zipPath -DestinationPath "PrivateBrowserManager\bin\chromium" -Force
+          Expand-Archive -LiteralPath $zipPath -DestinationPath "PrivateBrowserManager\bin\cache\win-x64\chromium" -Force
           Remove-Item -LiteralPath $zipPath -Force
-          if (-not (Test-Path "PrivateBrowserManager\bin\chromium\chrome.exe")) {
+          if (-not (Test-Path "PrivateBrowserManager\bin\cache\win-x64\chromium\chrome.exe")) {
             throw "chrome.exe missing after extracting Windows kernel archive"
           }
 
@@ -208,12 +208,12 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          .\scripts\download_windows_cores.ps1
+          .\scripts\download_windows_cores.ps1 -Arch x64
 
       - name: Build Nebula.exe & Windows Setup Installer
         shell: pwsh
         run: |
-          .\scripts\build_installer.ps1 -RebuildExe
+          .\scripts\build_installer.ps1 -Arch x64 -RebuildExe
 
       - name: Upload Windows Installer artifact
         uses: actions/upload-artifact@v4

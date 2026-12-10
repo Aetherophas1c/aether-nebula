@@ -3,9 +3,9 @@
 # Download & Verify Official Linux Proxy Cores (Xray-core + Mihomo)
 # Supports x86_64 (x64/amd64) and aarch64 (arm64).
 #
-# Installs:
-#   PrivateBrowserManager/bin/xray    (SHA-256 verified against official .dgst)
-#   PrivateBrowserManager/bin/mihomo  (official MetaCubeX/mihomo linux build)
+# Installs (architecture-isolated by default to prevent x64/arm64 mixups):
+#   PrivateBrowserManager/bin/cache/linux-<arch>/xray    (SHA-256 + ELF e_machine verified)
+#   PrivateBrowserManager/bin/cache/linux-<arch>/mihomo  (SHA-256 + ELF e_machine verified)
 #
 # Usage:
 #   ./scripts/download_linux_cores.sh [--arch x64|amd64|arm64] [--out-dir DIR]
@@ -17,7 +17,7 @@ set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO_ROOT="$(cd "$SCRIPT_DIR/.." && pwd)"
-OUT_DIR="$REPO_ROOT/PrivateBrowserManager/bin"
+OUT_DIR=""
 
 ARCH=""
 XRAY_VERSION="latest"
@@ -50,11 +50,13 @@ fi
 case "$ARCH" in
   arm64|aarch64)
     ARCH="arm64"
+    ARCH_TAG="arm64"
     XRAY_ASSET="Xray-linux-arm64-v8a.zip"
     MIHOMO_PREFIX="mihomo-linux-arm64-v"
     ;;
   x64|amd64|x86_64)
     ARCH="amd64"
+    ARCH_TAG="x64"
     XRAY_ASSET="Xray-linux-64.zip"
     MIHOMO_PREFIX="mihomo-linux-amd64-v"
     ;;
@@ -63,6 +65,10 @@ case "$ARCH" in
     exit 2
     ;;
 esac
+
+if [[ -z "$OUT_DIR" ]]; then
+  OUT_DIR="$REPO_ROOT/PrivateBrowserManager/bin/cache/linux-${ARCH_TAG}"
+fi
 
 for tool in curl python3 unzip gunzip; do
   if ! command -v "$tool" >/dev/null 2>&1; then
@@ -152,7 +158,8 @@ fi
 
 cp -f "$TMP_DIR/xray_extract/xray" "$OUT_DIR/xray"
 chmod 755 "$OUT_DIR/xray"
-echo "[OK] Installed: $OUT_DIR/xray"
+python3 "$SCRIPT_DIR/verify_binary_arch.py" --file "$OUT_DIR/xray" --format elf --arch "$ARCH_TAG" --label "xray"
+echo "[OK] Installed & ELF-verified: $OUT_DIR/xray"
 file "$OUT_DIR/xray" || true
 
 # ------------------------------------------------------------------------------
@@ -219,7 +226,8 @@ PYEOF
 
   gunzip -c "$MIHOMO_GZ" > "$OUT_DIR/mihomo"
   chmod 755 "$OUT_DIR/mihomo"
-  echo "[OK] Installed: $OUT_DIR/mihomo"
+  python3 "$SCRIPT_DIR/verify_binary_arch.py" --file "$OUT_DIR/mihomo" --format elf --arch "$ARCH_TAG" --label "mihomo"
+  echo "[OK] Installed & ELF-verified: $OUT_DIR/mihomo"
   file "$OUT_DIR/mihomo" || true
 fi
 

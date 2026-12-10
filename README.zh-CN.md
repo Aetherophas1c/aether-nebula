@@ -41,8 +41,8 @@
 
 | 操作系统与架构 | 安装包 / 便携版下载直链 | 大小 |
 | :--- | :--- | ---: |
-| **Windows x64（安装版，推荐）** | [Aether-Nebula-Setup-1.5.0-x64.exe](https://github.com/Aetherophas1c/aether-nebula/releases/download/v1.5.0/Aether-Nebula-Setup-1.5.0-x64.exe) | 223 MB |
-| **Windows x64（免安装便携版）** | [Aether-Nebula-v1.5.0-win-x64-portable.zip](https://github.com/Aetherophas1c/aether-nebula/releases/download/v1.5.0/Aether-Nebula-v1.5.0-win-x64-portable.zip) | 296 MB |
+| **Windows x64（安装版，推荐）** | [Aether-Nebula-Setup-1.5.0-x64.exe](https://github.com/Aetherophas1c/aether-nebula/releases/download/v1.5.0/Aether-Nebula-Setup-1.5.0-x64.exe) | 225 MB |
+| **Windows x64（免安装便携版）** | [Aether-Nebula-v1.5.0-win-x64-portable.zip](https://github.com/Aetherophas1c/aether-nebula/releases/download/v1.5.0/Aether-Nebula-v1.5.0-win-x64-portable.zip) | 299 MB |
 | **Windows ARM64（安装版）** | [Aether-Nebula-Setup-1.5.0-arm64.exe](https://github.com/Aetherophas1c/aether-nebula/releases/download/v1.5.0/Aether-Nebula-Setup-1.5.0-arm64.exe) | 212 MB |
 | **Windows ARM64（便携版）** | [Aether-Nebula-v1.5.0-win-arm64-portable.zip](https://github.com/Aetherophas1c/aether-nebula/releases/download/v1.5.0/Aether-Nebula-v1.5.0-win-arm64-portable.zip) | 288 MB |
 | **macOS Apple Silicon (`arm64`)** | [Aether-Nebula-v1.5.0-macos-arm64.dmg](https://github.com/Aetherophas1c/aether-nebula/releases/download/v1.5.0/Aether-Nebula-v1.5.0-macos-arm64.dmg) | 278 MB |
@@ -96,7 +96,7 @@
 │   ├── main.py                     # 零 HTTP 端口 PyWebView 入口、单实例锁与 --mcp CLI
 │   ├── mods/_template/             # 官方 Mod 开发脚手架（默认零内置 Mod）
 │   ├── ui/ & assets/               # 100% 离线前端页面与样式（零外部 URL）
-│   └── tests/                      # 自动化单元测试、集成测试与安全红线审计（438+ pytest 用例）
+│   └── tests/                      # 自动化单元测试、集成测试与安全红线审计（456+ pytest 用例）
 ├── chromium-patches/README.md      # 浏览器引擎分发与开源边界说明（v1.5.0+ 私有核心 / v1.4.1 MIT 归档）
 ├── mods/                           # 社区精选 Mod 源码（ai_login / gpt_reset）
 ├── mod-store/                      # Mod 商城主索引（catalog.json）、分类、JSON Schema 与社区投稿区

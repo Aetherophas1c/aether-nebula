@@ -11,6 +11,9 @@
 #ifndef MyAppArch
   #define MyAppArch "x64"
 #endif
+#ifndef StagingDir
+  #define StagingDir "staging"
+#endif
 
 [Setup]
 AppId={{B7E4E5A9-8F3D-4B2C-A9E7-5E1B9C6F3D01}
@@ -55,26 +58,26 @@ Name: "{app}\mods"; Permissions: users-modify
 
 [Files]
 ; Core single-file zero-console desktop executable
-Source: "staging\Nebula.exe"; DestDir: "{app}"; Flags: ignoreversion
+Source: "{#StagingDir}\Nebula.exe"; DestDir: "{app}"; Flags: ignoreversion
 
 ; Optional built-in Mods (empty by default; community Mods install via Mod Store)
-Source: "staging\mods\*"; DestDir: "{app}\mods"; Excludes: "__pycache__,*.pyc,*.pyo,*.db,*.sqlite,*.sqlite3"; Flags: ignoreversion recursesubdirs createallsubdirs skipifsourcedoesntexist; Permissions: users-modify
+Source: "{#StagingDir}\mods\*"; DestDir: "{app}\mods"; Excludes: "__pycache__,*.pyc,*.pyo,*.db,*.sqlite,*.sqlite3"; Flags: ignoreversion recursesubdirs createallsubdirs skipifsourcedoesntexist; Permissions: users-modify
 
 ; Clean config.local.json template (users-modify so standard users can switch vault paths inside the app)
-Source: "staging\config.local.json"; DestDir: "{app}"; Flags: ignoreversion; Permissions: users-modify
+Source: "{#StagingDir}\config.local.json"; DestDir: "{app}"; Flags: ignoreversion; Permissions: users-modify
 
-; Verified official Xray-core and Mihomo companion Windows x64 binaries
-Source: "staging\bin\xray.exe"; DestDir: "{app}\bin"; Flags: ignoreversion
-Source: "staging\bin\mihomo.exe"; DestDir: "{app}\bin"; Flags: ignoreversion
+; Verified official Xray-core and Mihomo companion binaries (arch-gated before ISCC)
+Source: "{#StagingDir}\bin\xray.exe"; DestDir: "{app}\bin"; Flags: ignoreversion
+Source: "{#StagingDir}\bin\mihomo.exe"; DestDir: "{app}\bin"; Flags: ignoreversion
 
 ; Self-compiled fingerprint-chromium runtime (all files, excluding any debug .pdb)
-Source: "staging\bin\chromium\*"; DestDir: "{app}\bin\chromium"; Excludes: "*.pdb"; Flags: ignoreversion recursesubdirs createallsubdirs
+Source: "{#StagingDir}\bin\chromium\*"; DestDir: "{app}\bin\chromium"; Excludes: "*.pdb"; Flags: ignoreversion recursesubdirs createallsubdirs
 
 ; Bundled three-OS process-private font packs (windows / macos / linux / common)
-Source: "staging\bin\fonts\*"; DestDir: "{app}\bin\fonts"; Flags: ignoreversion recursesubdirs createallsubdirs skipifsourcedoesntexist; Permissions: users-modify
+Source: "{#StagingDir}\bin\fonts\*"; DestDir: "{app}\bin\fonts"; Flags: ignoreversion recursesubdirs createallsubdirs skipifsourcedoesntexist; Permissions: users-modify
 
 ; Windows Firewall physical non-loopback kill-switch helper
-Source: "staging\scripts\setup_firewall.ps1"; DestDir: "{app}\scripts"; Flags: ignoreversion
+Source: "{#StagingDir}\scripts\setup_firewall.ps1"; DestDir: "{app}\scripts"; Flags: ignoreversion
 
 ; Official Microsoft Edge WebView2 Evergreen Bootstrapper (only extracted & executed if runtime is missing)
 Source: "redist\MicrosoftEdgeWebview2Setup.exe"; DestDir: "{tmp}"; Flags: deleteafterinstall; Check: NeedsWebView2Install
