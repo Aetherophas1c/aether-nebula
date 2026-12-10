@@ -31,6 +31,7 @@
 - **Proxy Transport Tuning & Pre-Launch Channel Warmup**: Enables TCP `tcpNoDelay` & `tcpKeepAliveInterval: 30` on Xray TCP outbounds and adds a configurable non-blocking pre-launch SOCKS5 tunnel warmup (`<= 2.5s` timeout, zero direct-IP leakage) to reduce Cloudflare cold-start latency.
 - **Multi-Source IP Quality Probe & Auto-Popup Report**: Profile probing now queries Cloudflare `/meta`, IP2Location.io (free keyless mode + optional masked API key in Settings), and `ip-api.com` strictly through the profile's local SOCKS5 proxy, computing IP type (`residential`/`mobile`/`commercial`/`datacenter`), risk level, and timezone/locale consistency with an automatic detail modal and one-click timezone/locale sync.
 - **Node Occupancy Visibility & Duplicate-Avoidance Assignment**: Single-query batched node occupancy (`bound_profile_count` & `bound_profiles`) across UI selectors, batch assignment, node pool management, REST API (`/api/v1/nodes?occupancy=...`), and MCP (`list_nodes`), with `prefer_unused` (default on) / `only_unused` batch assignment, amber occupancy warnings, an auto-pick unused node button, and delete impact confirmation.
+- **Native Apple Silicon Packaging & Rosetta Auto-Update Guard**: Enforces `--target-arch` and pre-DMG `lipo -archs` verification across `Aether Nebula`, `Chromium`, `xray`, and `mihomo` so `macos-arm64.dmg` ships 100% native `arm64` binaries; `updater.py` also detects Rosetta 2 via `sysctl.proc_translated` / `hw.optional.arm64` to ensure Apple Silicon Macs never fetch Intel updates.
 
 ---
 
@@ -40,14 +41,14 @@ Visit **[GitHub Releases (`v1.5.0`)](https://github.com/Aetherophas1c/aether-neb
 
 | OS & Architecture | Installer / Portable Direct Link | Size |
 | :--- | :--- | ---: |
-| **Windows x64 (Installer, Recommended)** | [Aether-Nebula-Setup-1.5.0-x64.exe](https://github.com/Aetherophas1c/aether-nebula/releases/download/v1.5.0/Aether-Nebula-Setup-1.5.0-x64.exe) | TBD |
-| **Windows x64 (Portable)** | [Aether-Nebula-v1.5.0-win-x64-portable.zip](https://github.com/Aetherophas1c/aether-nebula/releases/download/v1.5.0/Aether-Nebula-v1.5.0-win-x64-portable.zip) | TBD |
-| **Windows ARM64 (Installer)** | [Aether-Nebula-Setup-1.5.0-arm64.exe](https://github.com/Aetherophas1c/aether-nebula/releases/download/v1.5.0/Aether-Nebula-Setup-1.5.0-arm64.exe) | TBD |
-| **Windows ARM64 (Portable)** | [Aether-Nebula-v1.5.0-win-arm64-portable.zip](https://github.com/Aetherophas1c/aether-nebula/releases/download/v1.5.0/Aether-Nebula-v1.5.0-win-arm64-portable.zip) | TBD |
-| **macOS Apple Silicon (`arm64`)** | [Aether-Nebula-v1.5.0-macos-arm64.dmg](https://github.com/Aetherophas1c/aether-nebula/releases/download/v1.5.0/Aether-Nebula-v1.5.0-macos-arm64.dmg) | TBD |
-| **macOS Intel (`x86_64`)** | [Aether-Nebula-v1.5.0-macos-x86_64.dmg](https://github.com/Aetherophas1c/aether-nebula/releases/download/v1.5.0/Aether-Nebula-v1.5.0-macos-x86_64.dmg) | TBD |
-| **Linux x64 (Portable)** | [Aether-Nebula-v1.5.0-linux-x64.tar.gz](https://github.com/Aetherophas1c/aether-nebula/releases/download/v1.5.0/Aether-Nebula-v1.5.0-linux-x64.tar.gz) | TBD |
-| **Linux ARM64 (Portable)** | [Aether-Nebula-v1.5.0-linux-arm64.tar.gz](https://github.com/Aetherophas1c/aether-nebula/releases/download/v1.5.0/Aether-Nebula-v1.5.0-linux-arm64.tar.gz) | TBD |
+| **Windows x64 (Installer, Recommended)** | [Aether-Nebula-Setup-1.5.0-x64.exe](https://github.com/Aetherophas1c/aether-nebula/releases/download/v1.5.0/Aether-Nebula-Setup-1.5.0-x64.exe) | 223 MB |
+| **Windows x64 (Portable)** | [Aether-Nebula-v1.5.0-win-x64-portable.zip](https://github.com/Aetherophas1c/aether-nebula/releases/download/v1.5.0/Aether-Nebula-v1.5.0-win-x64-portable.zip) | 296 MB |
+| **Windows ARM64 (Installer)** | [Aether-Nebula-Setup-1.5.0-arm64.exe](https://github.com/Aetherophas1c/aether-nebula/releases/download/v1.5.0/Aether-Nebula-Setup-1.5.0-arm64.exe) | 212 MB |
+| **Windows ARM64 (Portable)** | [Aether-Nebula-v1.5.0-win-arm64-portable.zip](https://github.com/Aetherophas1c/aether-nebula/releases/download/v1.5.0/Aether-Nebula-v1.5.0-win-arm64-portable.zip) | 288 MB |
+| **macOS Apple Silicon (`arm64`)** | [Aether-Nebula-v1.5.0-macos-arm64.dmg](https://github.com/Aetherophas1c/aether-nebula/releases/download/v1.5.0/Aether-Nebula-v1.5.0-macos-arm64.dmg) | 278 MB |
+| **macOS Intel (`x86_64`)** | [Aether-Nebula-v1.5.0-macos-x86_64.dmg](https://github.com/Aetherophas1c/aether-nebula/releases/download/v1.5.0/Aether-Nebula-v1.5.0-macos-x86_64.dmg) | 296 MB |
+| **Linux x64 (Portable)** | [Aether-Nebula-v1.5.0-linux-x64.tar.gz](https://github.com/Aetherophas1c/aether-nebula/releases/download/v1.5.0/Aether-Nebula-v1.5.0-linux-x64.tar.gz) | 390 MB |
+| **Linux ARM64 (Portable)** | [Aether-Nebula-v1.5.0-linux-arm64.tar.gz](https://github.com/Aetherophas1c/aether-nebula/releases/download/v1.5.0/Aether-Nebula-v1.5.0-linux-arm64.tar.gz) | 476 MB |
 | **Community Mod (`ai_login` v1.1.0 · Author: 余元)** | [nebula-mod-ai_login-v1.1.0.zip](https://github.com/Aetherophas1c/aether-nebula/releases/download/v1.5.0/nebula-mod-ai_login-v1.1.0.zip) | 31 KB |
 | **Community Mod (`gpt_reset` v1.2.2 · Author: owlcity)** | [nebula-mod-gpt_reset-v1.2.2.zip](https://github.com/Aetherophas1c/aether-nebula/releases/download/v1.5.0/nebula-mod-gpt_reset-v1.2.2.zip) | 881 KB |
 | **SHA-256 Checksums** | [SHA256SUMS.txt](https://github.com/Aetherophas1c/aether-nebula/releases/download/v1.5.0/SHA256SUMS.txt) | 1 KB |
