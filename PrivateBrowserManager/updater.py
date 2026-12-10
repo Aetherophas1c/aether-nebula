@@ -223,12 +223,40 @@ def _normalize_arch(raw_arch: str) -> str:
     raise UpdaterError(f"Unsupported CPU architecture: {raw_arch!r}")
 
 
+def _is_macos_apple_silicon_under_rosetta() -> bool:
+    """Return ``True`` when running as ``x86_64`` under Rosetta 2 on Apple Silicon.
+
+    Checks ``sysctl -n sysctl.proc_translated`` first and falls back to
+    ``sysctl -n hw.optional.arm64``. Never raises if ``sysctl`` is absent or
+    returns a non-zero exit status.
+    """
+    for key in ("sysctl.proc_translated", "hw.optional.arm64"):
+        try:
+            proc = subprocess.run(
+                ["sysctl", "-n", key],
+                capture_output=True,
+                text=True,
+                timeout=2.0,
+                check=False,
+            )
+            if proc.returncode == 0 and proc.stdout.strip() == "1":
+                return True
+        except Exception:
+            continue
+    return False
+
+
 def detect_platform_arch(
     platform_name: str | None = None,
     machine: str | None = None,
 ) -> tuple[str, str]:
     """Return normalized ``(os_name, arch)`` where ``os_name`` is in
     ``("windows", "macos", "linux")`` and ``arch`` is in ``("x64", "arm64")``.
+
+    On macOS, if live detection (``machine is None``) reports ``x86_64`` while
+    running under Rosetta 2 on Apple Silicon, automatically corrects the
+    architecture to ``"arm64"`` so auto-updates fetch the native Apple Silicon
+    installer instead of Intel ``x86_64``.
     """
     raw_os = platform_name if platform_name is not None else sys.platform
     os_name = _normalize_os(raw_os)
@@ -245,6 +273,9 @@ def detect_platform_arch(
             )
 
     arch = _normalize_arch(raw_arch)
+    if machine is None and os_name == "macos" and arch == "x64":
+        if _is_macos_apple_silicon_under_rosetta():
+            arch = "arm64"
     return os_name, arch
 
 

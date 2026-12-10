@@ -9,7 +9,7 @@
 # and bundles built-in Mods (e.g. ai_login).
 #
 # Usage:
-#   ./scripts/build_macos_app.sh [--bundle-binaries] [--dmg] [--python python3]
+#   ./scripts/build_macos_app.sh [--arch arm64|x86_64] [--bundle-binaries] [--dmg] [--python python3]
 # ==============================================================================
 set -euo pipefail
 
@@ -27,12 +27,14 @@ APP_DISPLAY_NAME="Aether Nebula"
 APP_BUNDLE_ID="com.aetherophasic.aethernebula"
 
 PYTHON_BIN="${PYTHON_BIN:-python3}"
+ARCH="${ARCH:-}"
 BUNDLE_BINARIES=0
 CREATE_DMG=0
 KEEP_BUILD=0
 
 while [[ $# -gt 0 ]]; do
   case "$1" in
+    --arch) ARCH="${2:-}"; shift 2 ;;
     --python) PYTHON_BIN="${2:-python3}"; shift 2 ;;
     --bundle-binaries) BUNDLE_BINARIES=1; shift ;;
     --dmg) CREATE_DMG=1; shift ;;
@@ -42,6 +44,7 @@ while [[ $# -gt 0 ]]; do
 Usage: ./scripts/build_macos_app.sh [options]
 
 Options:
+  --arch ARCH         Target macOS architecture: arm64 or x86_64 (default: uname -m)
   --python PATH       Python 3 interpreter to use (default: python3)
   --bundle-binaries   Bundle bin/xray, bin/mihomo, and bin/chromium/Chromium.app
                       inside "Aether Nebula.app/Contents/Resources/bin/"
@@ -63,6 +66,33 @@ export COPYFILE_DISABLE=1
 export COPY_EXTENDED_ATTRIBUTES_DISABLE=1
 
 ARCH="${ARCH:-$(uname -m)}"
+case "$ARCH" in
+  arm64|aarch64) ARCH="arm64" ;;
+  x86_64|x64|amd64) ARCH="x86_64" ;;
+  *) echo "[ERROR] Unsupported macOS target architecture: '$ARCH' (expected arm64 or x86_64)." >&2; exit 2 ;;
+esac
+
+verify_macho_arch() {
+  local bin_path="$1"
+  local expected_arch="$2"
+  local label="${3:-$bin_path}"
+  if [[ ! -f "$bin_path" ]]; then
+    echo "[ERROR] Architecture gate: missing binary ($label): $bin_path" >&2
+    return 1
+  fi
+  local detected=""
+  if command -v lipo >/dev/null 2>&1; then
+    detected="$(lipo -archs "$bin_path" 2>/dev/null || true)"
+  fi
+  if [[ -z "$detected" ]] && command -v file >/dev/null 2>&1; then
+    detected="$(file -b "$bin_path" 2>/dev/null || true)"
+  fi
+  if [[ " $detected " != *" $expected_arch "* ]] && ! echo "$detected" | grep -Eiq "(^|[^a-z0-9_])${expected_arch}([^a-z0-9_]|$)"; then
+    echo "[ERROR] Architecture mismatch for $label ($bin_path): expected slice '$expected_arch', found '$detected'." >&2
+    return 1
+  fi
+  echo "  [OK] Arch gate ($expected_arch): $label -> [$detected]"
+}
 APP_VERSION="$(sed -n 's/^APP_VERSION[[:space:]]*=[[:space:]]*["'\'']\([^"'\'']*\)["'\''].*/\1/p' "$PKG_DIR/api.py" | head -n 1)"
 APP_VERSION="${APP_VERSION:-1.5.0}"
 
@@ -83,8 +113,14 @@ cleanup() {
 trap cleanup EXIT
 
 echo "=================================================================="
-echo "[1/5] Checking Python Dependencies & PyInstaller ($APP_DISPLAY_NAME v$APP_VERSION, $ARCH)"
+echo "[1/5] Checking Python Dependencies, Architecture & PyInstaller ($APP_DISPLAY_NAME v$APP_VERSION, $ARCH)"
 echo "=================================================================="
+PY_REAL_EXE="$("$PYTHON_BIN" -c 'import os, sys; print(os.path.realpath(sys.executable))')"
+if ! verify_macho_arch "$PY_REAL_EXE" "$ARCH" "PYTHON_BIN ($PYTHON_BIN)"; then
+  echo "[ERROR] Refusing to build macos-${ARCH} with incompatible Python interpreter ($PY_REAL_EXE)." >&2
+  echo "        Use a native $ARCH or universal2 Python interpreter to prevent Rosetta x86_64 mixups." >&2
+  exit 1
+fi
 "$PYTHON_BIN" -c "import webview, httpx, yaml" 2>/dev/null || {
   echo "[INFO] Installing PrivateBrowserManager requirements..."
   "$PYTHON_BIN" -m pip install -r "$PKG_DIR/requirements.txt"
@@ -169,6 +205,7 @@ echo "=================================================================="
   --windowed \
   --clean \
   --noconfirm \
+  --target-arch "$ARCH" \
   --name "$APP_DISPLAY_NAME" \
   --osx-bundle-identifier "$APP_BUNDLE_ID" \
   ${ICON_ARGS[@]+"${ICON_ARGS[@]}"} \
@@ -245,6 +282,11 @@ if (( BUNDLE_BINARIES == 1 )); then
     mkdir -p "$RES_BIN/chromium"
     ditto "$PKG_DIR/bin/chromium/Chromium.app" "$RES_BIN/chromium/Chromium.app"
     echo "  [BUNDLED] bin/chromium/Chromium.app"
+    if [[ -f "$PKG_DIR/bin/chromium/chromedriver" ]]; then
+      cp -f "$PKG_DIR/bin/chromium/chromedriver" "$RES_BIN/chromium/chromedriver"
+      chmod 755 "$RES_BIN/chromium/chromedriver"
+      echo "  [BUNDLED] bin/chromium/chromedriver"
+    fi
   else
     echo "  [WARN] Missing $PKG_DIR/bin/chromium/Chromium.app"
   fi
@@ -285,9 +327,30 @@ echo "[OK] Built macOS app bundle: $OUTPUT_APP"
 
 echo ""
 echo "=================================================================="
-echo "[5/5] Final Verification & Optional DMG Packaging"
+echo "[5/5] Mandatory Architecture Gate & Optional DMG Packaging ($ARCH)"
 echo "=================================================================="
-file "$OUTPUT_APP/Contents/MacOS/$APP_DISPLAY_NAME" || true
+APP_MAIN_BIN="$OUTPUT_APP/Contents/MacOS/$APP_DISPLAY_NAME"
+file "$APP_MAIN_BIN" || true
+verify_macho_arch "$APP_MAIN_BIN" "$ARCH" "Aether Nebula launcher"
+
+if (( BUNDLE_BINARIES == 1 )); then
+  RES_OUT_BIN="$OUTPUT_APP/Contents/Resources/bin"
+  CHROMIUM_BIN="$RES_OUT_BIN/chromium/Chromium.app/Contents/MacOS/Chromium"
+  CHROMIUM_FW="$RES_OUT_BIN/chromium/Chromium.app/Contents/Frameworks/Chromium Framework.framework/Versions/Current/Chromium Framework"
+  CHROMEDRIVER_BIN="$RES_OUT_BIN/chromium/chromedriver"
+  XRAY_BIN="$RES_OUT_BIN/xray"
+  MIHOMO_BIN="$RES_OUT_BIN/mihomo"
+
+  verify_macho_arch "$CHROMIUM_BIN" "$ARCH" "Bundled Chromium"
+  if [[ -f "$CHROMIUM_FW" ]]; then
+    verify_macho_arch "$CHROMIUM_FW" "$ARCH" "Bundled Chromium Framework"
+  fi
+  if [[ -f "$CHROMEDRIVER_BIN" ]]; then
+    verify_macho_arch "$CHROMEDRIVER_BIN" "$ARCH" "Bundled chromedriver"
+  fi
+  verify_macho_arch "$XRAY_BIN" "$ARCH" "Bundled xray"
+  verify_macho_arch "$MIHOMO_BIN" "$ARCH" "Bundled mihomo"
+fi
 
 if (( CREATE_DMG == 1 )); then
   DMG_STAGE="$BUILD_ROOT/dmg_stage"

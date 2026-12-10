@@ -19,6 +19,7 @@ import tarfile
 import threading
 import time
 from typing import Any
+from unittest.mock import patch
 
 import pytest
 
@@ -286,6 +287,85 @@ def test_detect_platform_arch_rejects_unsupported() -> None:
         detect_platform_arch(platform_name="solaris", machine="x86_64")
     with pytest.raises(UpdaterError):
         detect_platform_arch(platform_name="linux", machine="mips64")
+
+
+def test_detect_platform_arch_macos_rosetta_proc_translated_and_fallback() -> None:
+    class _Proc:
+        def __init__(self, returncode: int, stdout: str) -> None:
+            self.returncode = returncode
+            self.stdout = stdout
+
+    # 1. Apple Silicon running x86_64 Python under Rosetta 2 (sysctl.proc_translated == 1) -> arm64
+    calls: list[list[str]] = []
+
+    def _fake_rosetta(cmd: list[str], **kwargs: Any) -> _Proc:
+        calls.append(list(cmd))
+        if cmd[-1] == "sysctl.proc_translated":
+            return _Proc(0, "1\n")
+        return _Proc(0, "0\n")
+
+    with (
+        patch("PrivateBrowserManager.updater.sys.platform", "darwin"),
+        patch("PrivateBrowserManager.updater.platform.machine", return_value="x86_64"),
+        patch("PrivateBrowserManager.updater.subprocess.run", side_effect=_fake_rosetta),
+    ):
+        assert detect_platform_arch() == ("macos", "arm64")
+    assert calls == [["sysctl", "-n", "sysctl.proc_translated"]]
+
+    # 2. Fallback to hw.optional.arm64 == 1 when proc_translated returns 0/error -> arm64
+    calls.clear()
+
+    def _fake_hw_arm64(cmd: list[str], **kwargs: Any) -> _Proc:
+        calls.append(list(cmd))
+        if cmd[-1] == "sysctl.proc_translated":
+            return _Proc(1, "")
+        if cmd[-1] == "hw.optional.arm64":
+            return _Proc(0, "1\n")
+        return _Proc(1, "")
+
+    with (
+        patch("PrivateBrowserManager.updater.sys.platform", "darwin"),
+        patch("PrivateBrowserManager.updater.platform.machine", return_value="x86_64"),
+        patch("PrivateBrowserManager.updater.subprocess.run", side_effect=_fake_hw_arm64),
+    ):
+        assert detect_platform_arch() == ("macos", "arm64")
+    assert calls == [
+        ["sysctl", "-n", "sysctl.proc_translated"],
+        ["sysctl", "-n", "hw.optional.arm64"],
+    ]
+
+    # 3. Genuine Intel Mac (both sysctls return 0 or fail) -> x64
+    with (
+        patch("PrivateBrowserManager.updater.sys.platform", "darwin"),
+        patch("PrivateBrowserManager.updater.platform.machine", return_value="x86_64"),
+        patch("PrivateBrowserManager.updater.subprocess.run", return_value=_Proc(0, "0\n")),
+    ):
+        assert detect_platform_arch() == ("macos", "x64")
+
+    # 4. sysctl absent / raises OSError -> gracefully stays x64
+    with (
+        patch("PrivateBrowserManager.updater.sys.platform", "darwin"),
+        patch("PrivateBrowserManager.updater.platform.machine", return_value="x86_64"),
+        patch("PrivateBrowserManager.updater.subprocess.run", side_effect=FileNotFoundError("sysctl")),
+    ):
+        assert detect_platform_arch() == ("macos", "x64")
+
+    # 5. Native arm64 macOS or non-macOS x86_64 NEVER invokes sysctl
+    with (
+        patch("PrivateBrowserManager.updater.sys.platform", "darwin"),
+        patch("PrivateBrowserManager.updater.platform.machine", return_value="arm64"),
+        patch("PrivateBrowserManager.updater.subprocess.run") as mock_run,
+    ):
+        assert detect_platform_arch() == ("macos", "arm64")
+        mock_run.assert_not_called()
+
+    with (
+        patch("PrivateBrowserManager.updater.sys.platform", "linux"),
+        patch("PrivateBrowserManager.updater.platform.machine", return_value="x86_64"),
+        patch("PrivateBrowserManager.updater.subprocess.run") as mock_run,
+    ):
+        assert detect_platform_arch() == ("linux", "x64")
+        mock_run.assert_not_called()
 
 
 def _mk_asset(name: str, digest: str | None = None) -> dict[str, Any]:

@@ -1,0 +1,47 @@
+name: Build macOS arm64 launcher
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - "PrivateBrowserManager/**"
+      - "scripts/build_macos_app.sh"
+      - ".github/workflows/build-macos-arm64-launcher.yml"
+
+jobs:
+  build:
+    name: Build native Apple Silicon (arm64) Aether Nebula.app launcher
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Verify Apple Silicon host architecture
+        run: |
+          uname -a
+          test "$(uname -m)" = "arm64"
+
+      - name: Set up Python 3.12 (arm64)
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          architecture: "arm64"
+
+      - name: Install dependencies & PyInstaller
+        run: |
+          python3 -m pip install --upgrade pip
+          python3 -m pip install -r PrivateBrowserManager/requirements.txt pyinstaller
+
+      - name: Build native arm64 Aether Nebula.app (enforcing lipo arch gate)
+        run: |
+          chmod +x scripts/build_macos_app.sh
+          ./scripts/build_macos_app.sh --arch arm64 --python "$(which python3)"
+          lipo -archs "dist/Aether Nebula.app/Contents/MacOS/Aether Nebula"
+          COPYFILE_DISABLE=1 tar -C dist -czf dist/Aether-Nebula-macos-arm64-launcher.tar.gz "Aether Nebula.app"
+          ls -lh dist/Aether-Nebula-macos-arm64-launcher.tar.gz
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Aether-Nebula-macos-arm64-launcher
+          path: dist/Aether-Nebula-macos-arm64-launcher.tar.gz
+          if-no-files-found: error

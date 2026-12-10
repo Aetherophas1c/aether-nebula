@@ -145,7 +145,7 @@ jobs:
 
       - name: Build Aether Nebula.app & .dmg
         run: |
-          ./scripts/build_macos_app.sh --python "$(which python3)" --bundle-binaries --dmg
+          ./scripts/build_macos_app.sh --arch arm64 --python "$(which python3)" --bundle-binaries --dmg
           ls -lh dist/*.dmg
 
       - name: Upload macOS DMG artifact

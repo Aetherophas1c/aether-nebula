@@ -887,3 +887,25 @@ def test_v150_version_rpc_allowlist_and_offline_ui_markers() -> None:
         "only_unused",
     ):
         assert marker in html, f"Expected v1.5.0 UI binding {marker!r} in index.html"
+
+
+def test_macos_build_script_enforces_target_arch_and_pre_dmg_lipo_gate() -> None:
+    mac_sh = (REPO_ROOT / "scripts" / "build_macos_app.sh").read_text(encoding="utf-8")
+    assert b"\r" not in (REPO_ROOT / "scripts" / "build_macos_app.sh").read_bytes()
+    assert '--target-arch "$ARCH"' in mac_sh
+    assert "verify_macho_arch" in mac_sh
+    assert "lipo -archs" in mac_sh
+    assert 'verify_macho_arch "$PY_REAL_EXE" "$ARCH"' in mac_sh
+    assert 'verify_macho_arch "$APP_MAIN_BIN" "$ARCH"' in mac_sh
+    assert 'verify_macho_arch "$CHROMIUM_BIN" "$ARCH"' in mac_sh
+    assert 'verify_macho_arch "$XRAY_BIN" "$ARCH"' in mac_sh
+    assert 'verify_macho_arch "$MIHOMO_BIN" "$ARCH"' in mac_sh
+    # Architecture gate MUST execute BEFORE hdiutil create
+    assert mac_sh.index('verify_macho_arch "$APP_MAIN_BIN"') < mac_sh.index("hdiutil create")
+    assert mac_sh.index('verify_macho_arch "$MIHOMO_BIN"') < mac_sh.index("hdiutil create")
+
+    rel_yml = (REPO_ROOT / ".github" / "workflows" / "build-release.yml").read_text(encoding="utf-8")
+    assert "--arch arm64" in rel_yml
+    arm_yml = (REPO_ROOT / ".github" / "workflows" / "build-macos-arm64-launcher.yml").read_text(encoding="utf-8")
+    assert "--arch arm64" in arm_yml
+    assert "lipo -archs" in arm_yml
