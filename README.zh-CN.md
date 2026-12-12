@@ -19,39 +19,41 @@
 - **WebDAV / S3 端到端加密云同步与整库快照**：零重型依赖（纯标准库 + `httpx`）支持 WebDAV（Nextcloud / 坚果云 / Alist / 群晖）与 S3 兼容存储（Cloudflare R2 / AWS S3 / MinIO / 阿里云 OSS / 腾讯云 COS），全部数据上传前强制客户端 `NEBENC01`（PBKDF2 + CTR + HMAC-SHA256）加密，支持三向差异对比、显式冲突解决与定时快照轮转。
 - **环境多选与悬浮批量操作栏**：支持 Shift 范围多选，一键批量错峰启动、关闭、分组、轮询/随机分配代理节点、并发测速与时区校准、批量生成离线 Chromium 158 真实浏览足迹、批量导出/云推送与容错删除。
 - **内置 GitHub Mod 商城与零重编插件生态**：支持官方商城目录与任意 GitHub 仓库/Release `.zip` 二段安全安装（HTTPS-only / SSRF 防护 / Zip Slip / 符号链接 / Zip Bomb 校验 + SHA-256 摘要 + 权限预览确认后原子热重载）；自 **`v1.4.1`** 起客户端默认零内置 Mod，全部社区插件按需在商城一键安装。
-- **可选远程 Web 控制台 & 双模式原生 MCP Server（AI Agent 接入）**：默认严格关闭且仅绑定 `127.0.0.1`；开启后支持浏览器远程管理（PBKDF2 密码、`HttpOnly; SameSite=Strict` 会话、IP/CIDR 白名单与防爆破锁定）以及 **`stdio`**（`--mcp`）与 **`Streamable HTTP`**（`/mcp`）双模式 MCP Server，提供 **27 个 MCP Tools**（`browser_click` / `browser_type` 支持可选拟人化贝塞尔鼠标轨迹与自然打字节奏）与 **4 个 Resources**。
+- **可选远程 Web 控制台 & 双模式原生 MCP Server（AI Agent 接入）**：默认严格关闭且仅绑定 `127.0.0.1`；开启后支持浏览器远程管理（PBKDF2 密码、`HttpOnly; SameSite=Strict` 会话、IP/CIDR 白名单与防爆破锁定）以及 **`stdio`**（`--mcp`）与 **`Streamable HTTP`**（`/mcp`）双模式 MCP Server，提供 **33 个 MCP Tools**（覆盖环境、节点、自定义标签管理，以及 `browser_click` / `browser_type` 可选拟人化贝塞尔鼠标轨迹与自然打字节奏）与 **4 个 Resources**。
 
 ---
 
-## `v1.5.0` 更新亮点
+## `v1.5.1` 更新亮点
 
-- **切换为官方纯净 Chromium `158.0.8127.36` 源码底座（根治 Claude Google 登录异常）**：彻底移除 `ungoogled-chromium` 依赖与 `.qjz9zk` 域名替换/`inox` 偏好改写，保留标准消费级媒体与网页鉴权能力（`proprietary_codecs`、Widevine、HEVC、GSI/FedCM/OAuth），消除 `claude.ai` 点击「Continue with Google」触发 `"We couldn't verify your browser"` 的隐患。自 `v1.5.0` 起浏览器核心转为私有定制并随 Releases 免费分发预编译包，管理面板与 Mod 生态继续 MIT 开源。
-- **网络状态与电池/显卡硬件自洽**：新增底层 `navigator.connection` 桌面 `4g`（`50`/`100 ms` RTT、`10 Mbps`、`saveData=false`，支持 `--disable-spoofing=netinfo`）与 `BatteryManager` 硬件形态对齐（与伪装的笔记本/台式机显卡严格一致，支持 `--disable-spoofing=battery`），全程零 JS 原型链注入。
-- **MCP 拟人化行为轨迹（`humanize: bool = True`）**：`mcp_server.py` 中 `browser_click` 与 `browser_type` 支持三阶贝塞尔鼠标移动路径、自然微停顿与按键间隔模拟。
-- **代理长连接优化与启动前通道预热**：Xray TCP 出站启用 `tcpNoDelay` + `tcpKeepAliveInterval: 30`；新增设置项「启动环境前预热代理通道」（默认开启、`<= 2.5s` 超时、严格走环境本地 SOCKS5），降低首屏访问 Cloudflare 站点冷启动卡顿。
-- **测速集成多源 IP 环境质量检测 & 自动弹窗报告**：`probe_profile` 全程经本地 SOCKS5 聚合查询 Cloudflare `/meta`、IP2Location.io（默认免 Key 免费查询，支持在设置中选填脱敏 API Key 解锁更多字段）与 `ip-api.com`，输出住宅/机房/代理类型与风险等级、时区/语言一致性校验，单环境测速完成自动弹出「IP 环境检测报告」弹窗并支持一键同步时区语言与隔离浏览器打开详情页。
-- **全入口节点占用展示与防重复分配**：单次批量聚合查询节点绑定环境名单（零 N+1），新建/编辑环境选择器、批量绑定、节点池管理、REST API 与 MCP 全部展示 `[空闲]`/`[已占 N: ...]` 与占用提醒条、自动选空闲快捷按钮、删除影响环境确认，批量分组分配默认开启「优先分配空闲节点」并支持「严格禁止重复」。
-- **macOS 原生 Apple Silicon 架构门禁与 Rosetta 自动更新修正**：`build_macos_app.sh` 显式传入 `--target-arch` 并在打 `.dmg` 前使用 `lipo -archs` 强制校验主程序、`Chromium`、`xray`、`mihomo` 架构切片完全一致，确保 `macos-arm64.dmg` 全栈原生 `arm64`；`updater.py` 新增 Rosetta 2 检测（`sysctl.proc_translated` / `hw.optional.arm64`），杜绝 M 芯片 Mac 误判 `macos / x64`。
+- **自定义标签系统 & 订阅按标签自动分文件夹**：新增可复用彩色自定义标签（`tags` / `node_tags` / `profile_tags` 增量 SQLite 结构 + 单次批量零 N+1 聚合），全面打通环境、节点与订阅。订阅新增 **按标签自动分文件夹**（`auto_folder_by_tag`，默认开启）：拉取/刷新订阅时自动创建或复用对应标签与节点分类文件夹（`node_groups`），开启自动建环境时亦自动归入同名环境分组并继承标签，且绝不覆盖用户手动添加的标签；支持 **一键迁移现有节点到新标签文件夹**（`migrate_subscription_tag_folder`）。完整覆盖 100% 离线前端（标签管理弹窗、快捷浮层、可折叠文件夹分组节点池、多入口标签/文件夹筛选与批量打标）、REST API（`/api/v1/tags`、`/api/v1/{profiles,nodes}/batch-tags`、`/api/v1/subscriptions/<id>/migrate-folder`、`?tag=`）与 6 个新 MCP 工具（`list_tags`、`create_tag`、`update_tag`、`delete_tag`、`tag_profiles`、`tag_nodes`，共 33 Tools）。
+- **Chromium 158 指纹与硬件一致性深度审计修复**：
+  - **Intel Mac (`x86_64`) / Linux / Windows 显卡画像对齐**：为 Intel Mac 新增专属 Metal WebGL1/2 参数表及 WebGPU（`rdna-1` / `gen-11`）画像；Linux 彻底告别 Windows D3D11 复用，换装专属 Mesa / NVIDIA OpenGL 4.6 WebGL1/2 参数表并同步 `DRM 3.61` / `6.14.0` / `LLVM 19.1.7` 内核信息；去重 Windows 显卡池全部 **13 个唯一 PCI 设备 ID**，补齐台式机/笔记本 `is_laptop` 元数据与 `static_assert` WebGPU 校验。
+  - **品牌版本、硬件参数与开关精准匹配**：改用 Chrome 158 原生 `embedder_support` GREASE 与真实 Cr158 世代品牌默认版本（Chrome `158.0.8127.36`、Edge `158.0.3550.36`、Opera `144.0.0.0`、Vivaldi `8.4.4012.18`，且去除虚假 `Vivaldi/...` UA 后缀）；CPU 核心数改为真实桌面/笔记本白名单 `{4, 6, 8, 10, 12, 16}`；全部伪装补丁统一采用精确逗号分词匹配 `--disable-spoofing`；Linux 字体白名单剥离 Windows 专有字体名并改走度量兼容 Liberation 别名映射。
+  - **官方 Google 云端语音 & 真实电池状态**：Windows、macOS 与 Linux 三端统一提供官方 Google Chrome 多语种云端语音（`is_local_service = false`）；`BatteryManager` 优化为约 75% 交流电满电常态与单调 `base::TimeTicks` 充放电演进，并直接联动所选 GPU 的 `is_laptop` 属性。
+- **macOS M5 / ARM64 丝滑启动与零横幅优化**：
+  - **渲染进程热路径缓存 & 编译链提速**：字体、Canvas 与 ClientRects 热路径（`008`/`009`/`010`）全面采用进程级 `static const` / `std::call_once` 缓存消除重复 CLI 解析；官方内核启用 ThinLTO（`use_thin_lto = true`）并动态校验 `DEPS` 锁定的 Metal AIR 着色器缓存（`gpu_shader_cache.bin`，前向兼容 Apple Silicon M1–M5）。
+  - **零「缺少 Google API 密钥」横幅且不传 `--test-type`**：在官方 GN 构建参数与 Windows / macOS / Linux 子进程启动环境（`browser_launcher.py`、`api.py`、`profile_transfer.py`）统一注入 `"no"` Google API 密钥，彻底消除顶部黄色提示栏且完全不依赖 `--test-type`。
+  - **macOS 快速校验、原生 DPR 适配与 ProMotion 高刷兼容**：将每次启动递归执行 `xattr -cr` 优化为进程级单次缓存检测 `xattr -p com.apple.quarantine`；macOS 匹配本机 Retina/非 Retina 缩放时自动省略冗余 `--force-device-scale-factor`，且默认不强行锁定 `refresh_rate`，保障 ProMotion 自适应高刷屏丝滑体验。
 
 ---
 
-## 预编译客户端下载（`v1.5.0`）
+## 预编译客户端下载（`v1.5.1`）
 
-前往 **[GitHub Releases (`v1.5.0`)](https://github.com/Aetherophas1c/aether-nebula/releases/tag/v1.5.0)** 或直接下载对应平台安装包（已内置官方纯净源码底座 `Fingerprint-Chromium 158.0.8127.36`、三端开源度量兼容字体包及 `Xray` / `Mihomo` 双核心，默认零内置 Mod）：
+前往 **[GitHub Releases (`v1.5.1`)](https://github.com/Aetherophas1c/aether-nebula/releases/tag/v1.5.1)** 或直接下载对应平台安装包（已内置官方纯净源码底座 `Fingerprint-Chromium 158.0.8127.36`、三端开源度量兼容字体包及 `Xray` / `Mihomo` 双核心，默认零内置 Mod）：
 
 | 操作系统与架构 | 安装包 / 便携版下载直链 | 大小 |
 | :--- | :--- | ---: |
-| **Windows x64（安装版，推荐）** | [Aether-Nebula-Setup-1.5.0-x64.exe](https://github.com/Aetherophas1c/aether-nebula/releases/download/v1.5.0/Aether-Nebula-Setup-1.5.0-x64.exe) | 225 MB |
-| **Windows x64（免安装便携版）** | [Aether-Nebula-v1.5.0-win-x64-portable.zip](https://github.com/Aetherophas1c/aether-nebula/releases/download/v1.5.0/Aether-Nebula-v1.5.0-win-x64-portable.zip) | 299 MB |
-| **Windows ARM64（安装版）** | [Aether-Nebula-Setup-1.5.0-arm64.exe](https://github.com/Aetherophas1c/aether-nebula/releases/download/v1.5.0/Aether-Nebula-Setup-1.5.0-arm64.exe) | 212 MB |
-| **Windows ARM64（便携版）** | [Aether-Nebula-v1.5.0-win-arm64-portable.zip](https://github.com/Aetherophas1c/aether-nebula/releases/download/v1.5.0/Aether-Nebula-v1.5.0-win-arm64-portable.zip) | 288 MB |
-| **macOS Apple Silicon (`arm64`)** | [Aether-Nebula-v1.5.0-macos-arm64.dmg](https://github.com/Aetherophas1c/aether-nebula/releases/download/v1.5.0/Aether-Nebula-v1.5.0-macos-arm64.dmg) | 278 MB |
-| **macOS Intel (`x86_64`)** | [Aether-Nebula-v1.5.0-macos-x86_64.dmg](https://github.com/Aetherophas1c/aether-nebula/releases/download/v1.5.0/Aether-Nebula-v1.5.0-macos-x86_64.dmg) | 296 MB |
-| **Linux x64（便携版）** | [Aether-Nebula-v1.5.0-linux-x64.tar.gz](https://github.com/Aetherophas1c/aether-nebula/releases/download/v1.5.0/Aether-Nebula-v1.5.0-linux-x64.tar.gz) | 390 MB |
-| **Linux ARM64（便携版）** | [Aether-Nebula-v1.5.0-linux-arm64.tar.gz](https://github.com/Aetherophas1c/aether-nebula/releases/download/v1.5.0/Aether-Nebula-v1.5.0-linux-arm64.tar.gz) | 476 MB |
-| **社区精选 Mod (`ai_login` v1.1.0 · 作者：余元)** | [nebula-mod-ai_login-v1.1.0.zip](https://github.com/Aetherophas1c/aether-nebula/releases/download/v1.5.0/nebula-mod-ai_login-v1.1.0.zip) | 31 KB |
-| **社区精选 Mod (`gpt_reset` v1.2.2 · 作者：owlcity)** | [nebula-mod-gpt_reset-v1.2.2.zip](https://github.com/Aetherophas1c/aether-nebula/releases/download/v1.5.0/nebula-mod-gpt_reset-v1.2.2.zip) | 881 KB |
-| **SHA-256 校验清单** | [SHA256SUMS.txt](https://github.com/Aetherophas1c/aether-nebula/releases/download/v1.5.0/SHA256SUMS.txt) | 1 KB |
+| **Windows x64（安装版，推荐）** | [Aether-Nebula-Setup-1.5.1-x64.exe](https://github.com/Aetherophas1c/aether-nebula/releases/download/v1.5.1/Aether-Nebula-Setup-1.5.1-x64.exe) | 237 MB |
+| **Windows x64（免安装便携版）** | [Aether-Nebula-v1.5.1-win-x64-portable.zip](https://github.com/Aetherophas1c/aether-nebula/releases/download/v1.5.1/Aether-Nebula-v1.5.1-win-x64-portable.zip) | 315 MB |
+| **Windows ARM64（安装版）** | [Aether-Nebula-Setup-1.5.1-arm64.exe](https://github.com/Aetherophas1c/aether-nebula/releases/download/v1.5.1/Aether-Nebula-Setup-1.5.1-arm64.exe) | 219 MB |
+| **Windows ARM64（便携版）** | [Aether-Nebula-v1.5.1-win-arm64-portable.zip](https://github.com/Aetherophas1c/aether-nebula/releases/download/v1.5.1/Aether-Nebula-v1.5.1-win-arm64-portable.zip) | 299 MB |
+| **macOS Apple Silicon (`arm64`)** | [Aether-Nebula-v1.5.1-macos-arm64.dmg](https://github.com/Aetherophas1c/aether-nebula/releases/download/v1.5.1/Aether-Nebula-v1.5.1-macos-arm64.dmg) | 292 MB |
+| **macOS Intel (`x86_64`)** | [Aether-Nebula-v1.5.1-macos-x86_64.dmg](https://github.com/Aetherophas1c/aether-nebula/releases/download/v1.5.1/Aether-Nebula-v1.5.1-macos-x86_64.dmg) | 311 MB |
+| **Linux x64（便携版）** | [Aether-Nebula-v1.5.1-linux-x64.tar.gz](https://github.com/Aetherophas1c/aether-nebula/releases/download/v1.5.1/Aether-Nebula-v1.5.1-linux-x64.tar.gz) | 402 MB |
+| **Linux ARM64（便携版）** | [Aether-Nebula-v1.5.1-linux-arm64.tar.gz](https://github.com/Aetherophas1c/aether-nebula/releases/download/v1.5.1/Aether-Nebula-v1.5.1-linux-arm64.tar.gz) | 484 MB |
+| **社区精选 Mod (`ai_login` v1.1.0 · 作者：余元)** | [nebula-mod-ai_login-v1.1.0.zip](https://github.com/Aetherophas1c/aether-nebula/releases/download/v1.5.1/nebula-mod-ai_login-v1.1.0.zip) | 31 KB |
+| **社区精选 Mod (`gpt_reset` v1.2.2 · 作者：owlcity)** | [nebula-mod-gpt_reset-v1.2.2.zip](https://github.com/Aetherophas1c/aether-nebula/releases/download/v1.5.1/nebula-mod-gpt_reset-v1.2.2.zip) | 881 KB |
+| **SHA-256 校验清单** | [SHA256SUMS.txt](https://github.com/Aetherophas1c/aether-nebula/releases/download/v1.5.1/SHA256SUMS.txt) | 1 KB |
 
 ### 首次运行提示
 
@@ -89,14 +91,14 @@
 │   ├── profile_transfer.py         # 跨系统 .nebula 文件包与剪贴板胶囊迁移（NEBENC01）
 │   ├── footprint_generator.py      # 离线 Chromium 158 真实浏览历史/书签/快捷方式生成器
 │   ├── local_api_server.py         # 可选本地 REST API、远程 Web 控制台与 Streamable HTTP MCP
-│   ├── mcp_server.py               # 双模式（stdio + Streamable HTTP）原生 MCP Server（27 Tools / 4 Resources）
+│   ├── mcp_server.py               # 双模式（stdio + Streamable HTTP）原生 MCP Server（33 Tools / 4 Resources）
 │   ├── mod_manager.py              # 可插拔 Mod 宿主、隔离命名空间、热重载与启停管理
 │   ├── mod_store.py                # GitHub Mod 商城目录拉取、安全沙箱检查与二段原子安装
 │   ├── updater.py                  # GitHub Releases SemVer 2.0.0 自动更新与强制 SHA-256 校验
 │   ├── main.py                     # 零 HTTP 端口 PyWebView 入口、单实例锁与 --mcp CLI
 │   ├── mods/_template/             # 官方 Mod 开发脚手架（默认零内置 Mod）
 │   ├── ui/ & assets/               # 100% 离线前端页面与样式（零外部 URL）
-│   └── tests/                      # 自动化单元测试、集成测试与安全红线审计（456+ pytest 用例）
+│   └── tests/                      # 自动化单元测试、集成测试与安全红线审计（485+ pytest 用例）
 ├── chromium-patches/README.md      # 浏览器引擎分发与开源边界说明（v1.5.0+ 私有核心 / v1.4.1 MIT 归档）
 ├── mods/                           # 社区精选 Mod 源码（ai_login / gpt_reset）
 ├── mod-store/                      # Mod 商城主索引（catalog.json）、分类、JSON Schema 与社区投稿区
@@ -121,7 +123,7 @@ python3 -m venv .venv
 source .venv/bin/activate          # Windows: .venv\Scripts\activate
 pip install -r PrivateBrowserManager/requirements.txt pytest
 
-# 运行完整测试与安全审计套件（438+ 离线用例）
+# 运行完整测试与安全审计套件（485+ 离线用例）
 pytest PrivateBrowserManager/tests -v
 
 # 启动桌面管理控制台（零 HTTP 管理端口）

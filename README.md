@@ -19,39 +19,41 @@
 - **End-to-End Encrypted WebDAV / S3 Cloud Sync & Full Snapshots**: Zero heavy dependencies (Python stdlib + `httpx`) supporting WebDAV (Nextcloud / Jianguoyun / Alist / Synology) and S3-compatible storage (Cloudflare R2 / AWS S3 / MinIO / Aliyun OSS / Tencent COS). All uploads are client-side encrypted with `NEBENC01` (PBKDF2 + CTR + HMAC-SHA256), with 3-way diffing, explicit conflict resolution, and scheduled snapshot rotation.
 - **Multi-Select & Floating Batch Operations**: Shift-range selection for staggered batch launch/stop, grouping, round-robin/random proxy assignment, concurrency-capped IP probing & timezone sync, offline Chromium 158 realistic browsing footprint generation, batch export/cloud push, and fault-isolated deletion.
 - **Built-in GitHub Mod Store & Hot-Reload Plugin Ecosystem**: Supports the official Mod catalog and arbitrary GitHub repo / Release `.zip` two-stage secure installation (HTTPS-only, SSRF guard, Zip Slip / symlink / Zip Bomb checks, SHA-256 verification, and permission preview before atomic hot-reload). Starting in **`v1.4.1`**, clients ship with **zero built-in Mods** — all community plugins are installed on demand from the Mod Store.
-- **Optional Remote Web Console & Dual-Mode Native MCP Server (AI Agent Integration)**: Strictly disabled by default and bound to `127.0.0.1` only. When enabled, provides remote browser management (PBKDF2 password lock, `HttpOnly; SameSite=Strict` session cookies, IP/CIDR allowlist, brute-force lockout) alongside **`stdio`** (`--mcp`) and **`Streamable HTTP`** (`/mcp`) MCP Server modes exposing **27 MCP Tools** (with optional humanized cubic Bézier mouse movement & typing cadence on `browser_click` / `browser_type`) and **4 Resources**.
+- **Optional Remote Web Console & Dual-Mode Native MCP Server (AI Agent Integration)**: Strictly disabled by default and bound to `127.0.0.1` only. When enabled, provides remote browser management (PBKDF2 password lock, `HttpOnly; SameSite=Strict` session cookies, IP/CIDR allowlist, brute-force lockout) alongside **`stdio`** (`--mcp`) and **`Streamable HTTP`** (`/mcp`) MCP Server modes exposing **33 MCP Tools** (covering profiles, nodes, custom tags, and humanized cubic Bézier mouse movement & typing cadence on `browser_click` / `browser_type`) and **4 Resources**.
 
 ---
 
-## What's New in `v1.5.0`
+## What's New in `v1.5.1`
 
-- **Pristine Official Chromium `158.0.8127.36` Engine Base (No `ungoogled-chromium`)**: Rebased the custom browser engine directly onto pristine official Chromium source code with standard media codecs & web auth compatibility (`proprietary_codecs`, Widevine, HEVC, zero `.qjz9zk` domain substitution, zero `inox` pref overrides), eliminating `"We couldn't verify your browser"` OAuth failures on sites such as `claude.ai` ("Continue with Google"). Starting in `v1.5.0`, the custom engine evolves as a closed-source core distributed free in GitHub Releases while the console, MCP Server, and Mod ecosystem stay MIT open-source.
-- **Network Information & Battery/GPU Hardware Consistency**: Standardizes `navigator.connection` to desktop `4g` (`50`/`100 ms` RTT, `10 Mbps`, `saveData=false`, opt-out via `--disable-spoofing=netinfo`) and aligns `BatteryManager` status with the profile's spoofed Laptop vs. Desktop GPU class (opt-out via `--disable-spoofing=battery`), keeping `lies: 0/54` clean without JS prototype injection.
-- **MCP Behavioral Humanization (`humanize: bool = True`)**: `browser_click` and `browser_type` in `mcp_server.py` now dispatch smooth cubic Bézier mouse trajectories with natural pre-click micro-pauses and variable keystroke cadence over CDP.
-- **Proxy Transport Tuning & Pre-Launch Channel Warmup**: Enables TCP `tcpNoDelay` & `tcpKeepAliveInterval: 30` on Xray TCP outbounds and adds a configurable non-blocking pre-launch SOCKS5 tunnel warmup (`<= 2.5s` timeout, zero direct-IP leakage) to reduce Cloudflare cold-start latency.
-- **Multi-Source IP Quality Probe & Auto-Popup Report**: Profile probing now queries Cloudflare `/meta`, IP2Location.io (free keyless mode + optional masked API key in Settings), and `ip-api.com` strictly through the profile's local SOCKS5 proxy, computing IP type (`residential`/`mobile`/`commercial`/`datacenter`), risk level, and timezone/locale consistency with an automatic detail modal and one-click timezone/locale sync.
-- **Node Occupancy Visibility & Duplicate-Avoidance Assignment**: Single-query batched node occupancy (`bound_profile_count` & `bound_profiles`) across UI selectors, batch assignment, node pool management, REST API (`/api/v1/nodes?occupancy=...`), and MCP (`list_nodes`), with `prefer_unused` (default on) / `only_unused` batch assignment, amber occupancy warnings, an auto-pick unused node button, and delete impact confirmation.
-- **Native Apple Silicon Packaging & Rosetta Auto-Update Guard**: Enforces `--target-arch` and pre-DMG `lipo -archs` verification across `Aether Nebula`, `Chromium`, `xray`, and `mihomo` so `macos-arm64.dmg` ships 100% native `arm64` binaries; `updater.py` also detects Rosetta 2 via `sysctl.proc_translated` / `hw.optional.arm64` to ensure Apple Silicon Macs never fetch Intel updates.
+- **Custom Tags & Subscription Auto-Folder by Tag**: Added reusable colored custom tags (`tags` / `node_tags` / `profile_tags` with zero-N+1 batched aggregation) across Profiles, Nodes, and Subscriptions. Subscriptions now support **Auto-Folder by Tag** (`auto_folder_by_tag`, on by default): fetching or refreshing automatically creates/reuses the tag and matching Node Folder (`node_groups`)—and matching Profile Group when `auto_create_profiles` is enabled—without overwriting manual user tags, plus **one-click migration** (`migrate_subscription_tag_folder`) for existing nodes. Full 100% offline UI (Tag Manager modal, floating quick-tag popover, collapsible folder-grouped Node Pool, Tag/Folder filters & batch tagging), REST API (`/api/v1/tags`, `/api/v1/{profiles,nodes}/batch-tags`, `/api/v1/subscriptions/<id>/migrate-folder`, `?tag=`), and 6 new MCP tools (`list_tags`, `create_tag`, `update_tag`, `delete_tag`, `tag_profiles`, `tag_nodes`; 33 Tools total).
+- **Chromium 158 Fingerprint & Parity Audit Fixes**:
+  - **Intel Mac (`x86_64`), Linux & Windows GPU Parity**: Added dedicated Intel Mac Metal WebGL1/2 arrays & WebGPU (`rdna-1` / `gen-11`) profiles; replaced Linux D3D11 reuse with dedicated Mesa / NVIDIA OpenGL 4.6 WebGL1/2 parameter arrays aligned to `DRM 3.61` / `6.14.0` / `LLVM 19.1.7`; deduplicated all **13 unique Windows PCI device IDs** with desktop/laptop `is_laptop` metadata and `static_assert` WebGPU parity.
+  - **Brand, Hardware & Flag Realism**: Switched to native Chrome 158 `embedder_support` GREASE and authentic Cr158-aligned brand defaults (Chrome `158.0.8127.36`, Edge `158.0.3550.36`, Opera `144.0.0.0`, Vivaldi `8.4.4012.18` with zero fake `Vivaldi/...` UA suffix); replaced impossible core counts with desktop/laptop CPU whitelist `{4, 6, 8, 10, 12, 16}`; added exact comma-token `--disable-spoofing` matching across all spoofing modules; cleaned Linux font whitelisting to map proprietary Windows font names via metric-compatible Liberation aliases.
+  - **Cloud Speech Voices & Realistic Battery State**: Added official Google Chrome cloud voices (`is_local_service = false`, multi-locale) across Windows, macOS, and Linux; refined `BatteryManager` to default to ~75% AC full-charge with monotonic `base::TimeTicks` progression driven directly by each spoofed GPU profile's `is_laptop` class.
+- **macOS M5 / ARM64 Smoothness & Zero-Banner Launch**:
+  - **Renderer Hot-Path Caching & Optimized Builds**: Cached process-level CLI/config lookups (`static const` / `std::call_once`) in font, canvas, and client-rect hot paths (`008`/`009`/`010`), enabled ThinLTO (`use_thin_lto = true`), and dynamically verified the `DEPS`-pinned Metal AIR `gpu_shader_cache.bin` (forward-compatible across Apple Silicon M1–M5).
+  - **Zero "Missing Google API Keys" Banner Without `--test-type`**: Configured `"no"` Google API keys in both official GN builds and Windows/macOS/Linux child launch environments (`browser_launcher.py`, `api.py`, `profile_transfer.py`) without ever passing `--test-type`.
+  - **Faster macOS Launch, Smart Native DPR & ProMotion VRR**: Replaced repeated recursive `xattr -cr` calls with a single per-process cached `xattr -p com.apple.quarantine` check; added smart macOS native DPR handling (omitting redundant `--force-device-scale-factor` when matching host scale) and unforced `refresh_rate` defaults so ProMotion VRR displays stay fluid unless explicitly throttled.
 
 ---
 
-## Prebuilt Downloads (`v1.5.0`)
+## Prebuilt Downloads (`v1.5.1`)
 
-Visit **[GitHub Releases (`v1.5.0`)](https://github.com/Aetherophas1c/aether-nebula/releases/tag/v1.5.0)** or download directly below (bundled with official-base `Fingerprint-Chromium 158.0.8127.36`, cross-platform metric-compatible open-source fonts, and `Xray` / `Mihomo` cores; zero built-in Mods):
+Visit **[GitHub Releases (`v1.5.1`)](https://github.com/Aetherophas1c/aether-nebula/releases/tag/v1.5.1)** or download directly below (bundled with official-base `Fingerprint-Chromium 158.0.8127.36`, cross-platform metric-compatible open-source fonts, and `Xray` / `Mihomo` cores; zero built-in Mods):
 
 | OS & Architecture | Installer / Portable Direct Link | Size |
 | :--- | :--- | ---: |
-| **Windows x64 (Installer, Recommended)** | [Aether-Nebula-Setup-1.5.0-x64.exe](https://github.com/Aetherophas1c/aether-nebula/releases/download/v1.5.0/Aether-Nebula-Setup-1.5.0-x64.exe) | 225 MB |
-| **Windows x64 (Portable)** | [Aether-Nebula-v1.5.0-win-x64-portable.zip](https://github.com/Aetherophas1c/aether-nebula/releases/download/v1.5.0/Aether-Nebula-v1.5.0-win-x64-portable.zip) | 299 MB |
-| **Windows ARM64 (Installer)** | [Aether-Nebula-Setup-1.5.0-arm64.exe](https://github.com/Aetherophas1c/aether-nebula/releases/download/v1.5.0/Aether-Nebula-Setup-1.5.0-arm64.exe) | 212 MB |
-| **Windows ARM64 (Portable)** | [Aether-Nebula-v1.5.0-win-arm64-portable.zip](https://github.com/Aetherophas1c/aether-nebula/releases/download/v1.5.0/Aether-Nebula-v1.5.0-win-arm64-portable.zip) | 288 MB |
-| **macOS Apple Silicon (`arm64`)** | [Aether-Nebula-v1.5.0-macos-arm64.dmg](https://github.com/Aetherophas1c/aether-nebula/releases/download/v1.5.0/Aether-Nebula-v1.5.0-macos-arm64.dmg) | 278 MB |
-| **macOS Intel (`x86_64`)** | [Aether-Nebula-v1.5.0-macos-x86_64.dmg](https://github.com/Aetherophas1c/aether-nebula/releases/download/v1.5.0/Aether-Nebula-v1.5.0-macos-x86_64.dmg) | 296 MB |
-| **Linux x64 (Portable)** | [Aether-Nebula-v1.5.0-linux-x64.tar.gz](https://github.com/Aetherophas1c/aether-nebula/releases/download/v1.5.0/Aether-Nebula-v1.5.0-linux-x64.tar.gz) | 390 MB |
-| **Linux ARM64 (Portable)** | [Aether-Nebula-v1.5.0-linux-arm64.tar.gz](https://github.com/Aetherophas1c/aether-nebula/releases/download/v1.5.0/Aether-Nebula-v1.5.0-linux-arm64.tar.gz) | 476 MB |
-| **Community Mod (`ai_login` v1.1.0 · Author: 余元)** | [nebula-mod-ai_login-v1.1.0.zip](https://github.com/Aetherophas1c/aether-nebula/releases/download/v1.5.0/nebula-mod-ai_login-v1.1.0.zip) | 31 KB |
-| **Community Mod (`gpt_reset` v1.2.2 · Author: owlcity)** | [nebula-mod-gpt_reset-v1.2.2.zip](https://github.com/Aetherophas1c/aether-nebula/releases/download/v1.5.0/nebula-mod-gpt_reset-v1.2.2.zip) | 881 KB |
-| **SHA-256 Checksums** | [SHA256SUMS.txt](https://github.com/Aetherophas1c/aether-nebula/releases/download/v1.5.0/SHA256SUMS.txt) | 1 KB |
+| **Windows x64 (Installer, Recommended)** | [Aether-Nebula-Setup-1.5.1-x64.exe](https://github.com/Aetherophas1c/aether-nebula/releases/download/v1.5.1/Aether-Nebula-Setup-1.5.1-x64.exe) | 237 MB |
+| **Windows x64 (Portable)** | [Aether-Nebula-v1.5.1-win-x64-portable.zip](https://github.com/Aetherophas1c/aether-nebula/releases/download/v1.5.1/Aether-Nebula-v1.5.1-win-x64-portable.zip) | 315 MB |
+| **Windows ARM64 (Installer)** | [Aether-Nebula-Setup-1.5.1-arm64.exe](https://github.com/Aetherophas1c/aether-nebula/releases/download/v1.5.1/Aether-Nebula-Setup-1.5.1-arm64.exe) | 219 MB |
+| **Windows ARM64 (Portable)** | [Aether-Nebula-v1.5.1-win-arm64-portable.zip](https://github.com/Aetherophas1c/aether-nebula/releases/download/v1.5.1/Aether-Nebula-v1.5.1-win-arm64-portable.zip) | 299 MB |
+| **macOS Apple Silicon (`arm64`)** | [Aether-Nebula-v1.5.1-macos-arm64.dmg](https://github.com/Aetherophas1c/aether-nebula/releases/download/v1.5.1/Aether-Nebula-v1.5.1-macos-arm64.dmg) | 292 MB |
+| **macOS Intel (`x86_64`)** | [Aether-Nebula-v1.5.1-macos-x86_64.dmg](https://github.com/Aetherophas1c/aether-nebula/releases/download/v1.5.1/Aether-Nebula-v1.5.1-macos-x86_64.dmg) | 311 MB |
+| **Linux x64 (Portable)** | [Aether-Nebula-v1.5.1-linux-x64.tar.gz](https://github.com/Aetherophas1c/aether-nebula/releases/download/v1.5.1/Aether-Nebula-v1.5.1-linux-x64.tar.gz) | 402 MB |
+| **Linux ARM64 (Portable)** | [Aether-Nebula-v1.5.1-linux-arm64.tar.gz](https://github.com/Aetherophas1c/aether-nebula/releases/download/v1.5.1/Aether-Nebula-v1.5.1-linux-arm64.tar.gz) | 484 MB |
+| **Community Mod (`ai_login` v1.1.0 · Author: 余元)** | [nebula-mod-ai_login-v1.1.0.zip](https://github.com/Aetherophas1c/aether-nebula/releases/download/v1.5.1/nebula-mod-ai_login-v1.1.0.zip) | 31 KB |
+| **Community Mod (`gpt_reset` v1.2.2 · Author: owlcity)** | [nebula-mod-gpt_reset-v1.2.2.zip](https://github.com/Aetherophas1c/aether-nebula/releases/download/v1.5.1/nebula-mod-gpt_reset-v1.2.2.zip) | 881 KB |
+| **SHA-256 Checksums** | [SHA256SUMS.txt](https://github.com/Aetherophas1c/aether-nebula/releases/download/v1.5.1/SHA256SUMS.txt) | 1 KB |
 
 ### First-Run Notes
 
@@ -89,14 +91,14 @@ Open **Mods → Mod Store** inside the desktop app to inspect permissions, verif
 │   ├── profile_transfer.py         # Cross-OS .nebula archive & clipboard capsule transfer (NEBENC01)
 │   ├── footprint_generator.py      # Offline Chromium 158 realistic history / bookmarks / shortcuts generator
 │   ├── local_api_server.py         # Optional local REST API, remote Web console & Streamable HTTP MCP
-│   ├── mcp_server.py               # Dual-mode (stdio + Streamable HTTP) native MCP Server (27 Tools / 4 Resources)
+│   ├── mcp_server.py               # Dual-mode (stdio + Streamable HTTP) native MCP Server (33 Tools / 4 Resources)
 │   ├── mod_manager.py              # Pluggable Mod host, isolated namespaces, hot-reload & lifecycle
 │   ├── mod_store.py                # GitHub Mod Store catalog fetcher, sandbox checks & atomic installation
 │   ├── updater.py                  # GitHub Releases SemVer 2.0.0 auto-updater with mandatory SHA-256 verification
 │   ├── main.py                     # Zero-HTTP-port PyWebView entrypoint, single-instance lock & --mcp CLI
 │   ├── mods/_template/             # Official Mod scaffold template (zero built-in Mods by default)
 │   ├── ui/ & assets/               # 100% offline frontend HTML & CSS (zero external URLs)
-│   └── tests/                      # Automated unit, integration & security-audit test suite (456+ pytest cases)
+│   └── tests/                      # Automated unit, integration & security-audit test suite (485+ pytest cases)
 ├── chromium-patches/README.md      # Browser engine distribution policy (v1.5.0+ closed core / v1.4.1 MIT archive)
 ├── mods/                           # Community featured Mod source code (ai_login / gpt_reset)
 ├── mod-store/                      # Mod Store catalog (catalog.json), categories, JSON Schema & submissions
@@ -121,7 +123,7 @@ python3 -m venv .venv
 source .venv/bin/activate          # Windows: .venv\Scripts\activate
 pip install -r PrivateBrowserManager/requirements.txt pytest
 
-# Run the complete offline test & security audit suite (438+ cases)
+# Run the complete offline test & security audit suite (485+ cases)
 pytest PrivateBrowserManager/tests -v
 
 # Launch the desktop console (zero HTTP management port)
