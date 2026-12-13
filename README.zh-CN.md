@@ -23,6 +23,18 @@
 
 ---
 
+## `v1.5.2` 更新亮点
+
+- **环境分类 / 节点文件夹 / 自定义标签丢失问题彻底根治**：
+  - **全量动态 `<select>` 状态防丢加固**：为 `ui/index.html` 中全部 **28** 个动态 `<select>` 补齐显式 `:selected` 守卫、模态框 `$nextTick` DOM 同步（`syncSelectDomValue`）与缺失分组兜底 `<option>`，并在保存/删除/批量操作/刷新/导入/云拉取后自动同步刷新分组、节点文件夹与标签列表。
+  - **订阅刷新保留手动归类文件夹**：开启「按标签自动分文件夹」的订阅刷新时，仅为新增节点或未归类节点（`group_id IS NULL`）分配订阅文件夹，彻底保留用户手动调整过的节点文件夹归属与手动标签（显式一键迁移功能仍按需迁移）。
+  - **跨机迁移与云同步全链路保留分类与标签**：`.nebula` 导出/导入、剪贴板胶囊与 WebDAV/S3 云同步均完整携带并自动重建环境与节点的 `group_name`、`group_color` 及自定义 `tags`；云端拉取选择 `overwrite_local` 覆盖旧版无分类元数据的历史备份时，亦自动保留本地已有分组与标签。
+- **零泄露浏览器窗口身份角标（Browser 进程原生渲染）**：
+  - **原生窗口标题前缀 & 工具栏彩色身份胶囊**：按「标签 > 分组 > 编号/名称」优先级在操作系统原生窗口标题栏显示 `[<label>] - ` 前缀，并在浏览器右上角工具栏常驻彩色身份胶囊（WCAG 自动对比度文字 + 完整悬浮提示，通过 `--nebula-window-label` / `--nebula-window-color` 驱动）。
+  - **严格零渲染进程转发与零网页暴露**：完全在 Chromium Browser 主进程 UI 层实现（`001` + `020-window-identity-badge.patch`），绝不向渲染进程透传参数，零 `document.title` / DOM / JS / 指纹面暴露；支持在系统设置中一键开关（`show_window_identity_badge`，默认开启）。
+
+---
+
 ## `v1.5.1` 更新亮点
 
 - **自定义标签系统 & 订阅按标签自动分文件夹**：新增可复用彩色自定义标签（`tags` / `node_tags` / `profile_tags` 增量 SQLite 结构 + 单次批量零 N+1 聚合），全面打通环境、节点与订阅。订阅新增 **按标签自动分文件夹**（`auto_folder_by_tag`，默认开启）：拉取/刷新订阅时自动创建或复用对应标签与节点分类文件夹（`node_groups`），开启自动建环境时亦自动归入同名环境分组并继承标签，且绝不覆盖用户手动添加的标签；支持 **一键迁移现有节点到新标签文件夹**（`migrate_subscription_tag_folder`）。完整覆盖 100% 离线前端（标签管理弹窗、快捷浮层、可折叠文件夹分组节点池、多入口标签/文件夹筛选与批量打标）、REST API（`/api/v1/tags`、`/api/v1/{profiles,nodes}/batch-tags`、`/api/v1/subscriptions/<id>/migrate-folder`、`?tag=`）与 6 个新 MCP 工具（`list_tags`、`create_tag`、`update_tag`、`delete_tag`、`tag_profiles`、`tag_nodes`，共 33 Tools）。
@@ -37,23 +49,23 @@
 
 ---
 
-## 预编译客户端下载（`v1.5.1`）
+## 预编译客户端下载（`v1.5.2`）
 
-前往 **[GitHub Releases (`v1.5.1`)](https://github.com/Aetherophas1c/aether-nebula/releases/tag/v1.5.1)** 或直接下载对应平台安装包（已内置官方纯净源码底座 `Fingerprint-Chromium 158.0.8127.36`、三端开源度量兼容字体包及 `Xray` / `Mihomo` 双核心，默认零内置 Mod）：
+前往 **[GitHub Releases (`v1.5.2`)](https://github.com/Aetherophas1c/aether-nebula/releases/tag/v1.5.2)** 或直接下载对应平台安装包（已内置官方纯净源码底座 `Fingerprint-Chromium 158.0.8127.36`、三端开源度量兼容字体包及 `Xray` / `Mihomo` 双核心，默认零内置 Mod）：
 
 | 操作系统与架构 | 安装包 / 便携版下载直链 | 大小 |
 | :--- | :--- | ---: |
-| **Windows x64（安装版，推荐）** | [Aether-Nebula-Setup-1.5.1-x64.exe](https://github.com/Aetherophas1c/aether-nebula/releases/download/v1.5.1/Aether-Nebula-Setup-1.5.1-x64.exe) | 237 MB |
-| **Windows x64（免安装便携版）** | [Aether-Nebula-v1.5.1-win-x64-portable.zip](https://github.com/Aetherophas1c/aether-nebula/releases/download/v1.5.1/Aether-Nebula-v1.5.1-win-x64-portable.zip) | 315 MB |
-| **Windows ARM64（安装版）** | [Aether-Nebula-Setup-1.5.1-arm64.exe](https://github.com/Aetherophas1c/aether-nebula/releases/download/v1.5.1/Aether-Nebula-Setup-1.5.1-arm64.exe) | 219 MB |
-| **Windows ARM64（便携版）** | [Aether-Nebula-v1.5.1-win-arm64-portable.zip](https://github.com/Aetherophas1c/aether-nebula/releases/download/v1.5.1/Aether-Nebula-v1.5.1-win-arm64-portable.zip) | 299 MB |
-| **macOS Apple Silicon (`arm64`)** | [Aether-Nebula-v1.5.1-macos-arm64.dmg](https://github.com/Aetherophas1c/aether-nebula/releases/download/v1.5.1/Aether-Nebula-v1.5.1-macos-arm64.dmg) | 292 MB |
-| **macOS Intel (`x86_64`)** | [Aether-Nebula-v1.5.1-macos-x86_64.dmg](https://github.com/Aetherophas1c/aether-nebula/releases/download/v1.5.1/Aether-Nebula-v1.5.1-macos-x86_64.dmg) | 311 MB |
-| **Linux x64（便携版）** | [Aether-Nebula-v1.5.1-linux-x64.tar.gz](https://github.com/Aetherophas1c/aether-nebula/releases/download/v1.5.1/Aether-Nebula-v1.5.1-linux-x64.tar.gz) | 402 MB |
-| **Linux ARM64（便携版）** | [Aether-Nebula-v1.5.1-linux-arm64.tar.gz](https://github.com/Aetherophas1c/aether-nebula/releases/download/v1.5.1/Aether-Nebula-v1.5.1-linux-arm64.tar.gz) | 484 MB |
-| **社区精选 Mod (`ai_login` v1.1.0 · 作者：余元)** | [nebula-mod-ai_login-v1.1.0.zip](https://github.com/Aetherophas1c/aether-nebula/releases/download/v1.5.1/nebula-mod-ai_login-v1.1.0.zip) | 31 KB |
-| **社区精选 Mod (`gpt_reset` v1.2.2 · 作者：owlcity)** | [nebula-mod-gpt_reset-v1.2.2.zip](https://github.com/Aetherophas1c/aether-nebula/releases/download/v1.5.1/nebula-mod-gpt_reset-v1.2.2.zip) | 881 KB |
-| **SHA-256 校验清单** | [SHA256SUMS.txt](https://github.com/Aetherophas1c/aether-nebula/releases/download/v1.5.1/SHA256SUMS.txt) | 1 KB |
+| **Windows x64（安装版，推荐）** | [Aether-Nebula-Setup-1.5.2-x64.exe](https://github.com/Aetherophas1c/aether-nebula/releases/download/v1.5.2/Aether-Nebula-Setup-1.5.2-x64.exe) | 238 MB |
+| **Windows x64（免安装便携版）** | [Aether-Nebula-v1.5.2-win-x64-portable.zip](https://github.com/Aetherophas1c/aether-nebula/releases/download/v1.5.2/Aether-Nebula-v1.5.2-win-x64-portable.zip) | 315 MB |
+| **Windows ARM64（安装版）** | [Aether-Nebula-Setup-1.5.2-arm64.exe](https://github.com/Aetherophas1c/aether-nebula/releases/download/v1.5.2/Aether-Nebula-Setup-1.5.2-arm64.exe) | 219 MB |
+| **Windows ARM64（便携版）** | [Aether-Nebula-v1.5.2-win-arm64-portable.zip](https://github.com/Aetherophas1c/aether-nebula/releases/download/v1.5.2/Aether-Nebula-v1.5.2-win-arm64-portable.zip) | 299 MB |
+| **macOS Apple Silicon (`arm64`)** | [Aether-Nebula-v1.5.2-macos-arm64.dmg](https://github.com/Aetherophas1c/aether-nebula/releases/download/v1.5.2/Aether-Nebula-v1.5.2-macos-arm64.dmg) | 291 MB |
+| **macOS Intel (`x86_64`)** | [Aether-Nebula-v1.5.2-macos-x86_64.dmg](https://github.com/Aetherophas1c/aether-nebula/releases/download/v1.5.2/Aether-Nebula-v1.5.2-macos-x86_64.dmg) | 311 MB |
+| **Linux x64（便携版）** | [Aether-Nebula-v1.5.2-linux-x64.tar.gz](https://github.com/Aetherophas1c/aether-nebula/releases/download/v1.5.2/Aether-Nebula-v1.5.2-linux-x64.tar.gz) | 402 MB |
+| **Linux ARM64（便携版）** | [Aether-Nebula-v1.5.2-linux-arm64.tar.gz](https://github.com/Aetherophas1c/aether-nebula/releases/download/v1.5.2/Aether-Nebula-v1.5.2-linux-arm64.tar.gz) | 484 MB |
+| **社区精选 Mod (`ai_login` v1.1.0 · 作者：余元)** | [nebula-mod-ai_login-v1.1.0.zip](https://github.com/Aetherophas1c/aether-nebula/releases/download/v1.5.2/nebula-mod-ai_login-v1.1.0.zip) | 31 KB |
+| **社区精选 Mod (`gpt_reset` v1.2.2 · 作者：owlcity)** | [nebula-mod-gpt_reset-v1.2.2.zip](https://github.com/Aetherophas1c/aether-nebula/releases/download/v1.5.2/nebula-mod-gpt_reset-v1.2.2.zip) | 880 KB |
+| **SHA-256 校验清单** | [SHA256SUMS.txt](https://github.com/Aetherophas1c/aether-nebula/releases/download/v1.5.2/SHA256SUMS.txt) | 1 KB |
 
 ### 首次运行提示
 
@@ -98,7 +110,7 @@
 │   ├── main.py                     # 零 HTTP 端口 PyWebView 入口、单实例锁与 --mcp CLI
 │   ├── mods/_template/             # 官方 Mod 开发脚手架（默认零内置 Mod）
 │   ├── ui/ & assets/               # 100% 离线前端页面与样式（零外部 URL）
-│   └── tests/                      # 自动化单元测试、集成测试与安全红线审计（485+ pytest 用例）
+│   └── tests/                      # 自动化单元测试、集成测试与安全红线审计（496+ pytest 用例）
 ├── chromium-patches/README.md      # 浏览器引擎分发与开源边界说明（v1.5.0+ 私有核心 / v1.4.1 MIT 归档）
 ├── mods/                           # 社区精选 Mod 源码（ai_login / gpt_reset）
 ├── mod-store/                      # Mod 商城主索引（catalog.json）、分类、JSON Schema 与社区投稿区
@@ -123,7 +135,7 @@ python3 -m venv .venv
 source .venv/bin/activate          # Windows: .venv\Scripts\activate
 pip install -r PrivateBrowserManager/requirements.txt pytest
 
-# 运行完整测试与安全审计套件（485+ 离线用例）
+# 运行完整测试与安全审计套件（496+ 离线用例）
 pytest PrivateBrowserManager/tests -v
 
 # 启动桌面管理控制台（零 HTTP 管理端口）

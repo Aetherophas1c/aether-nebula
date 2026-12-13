@@ -23,6 +23,18 @@
 
 ---
 
+## What's New in `v1.5.2`
+
+- **Category / Folder / Tag Loss Permanently Fixed**:
+  - **Bulletproof Dynamic `<select>` State Sync**: Added explicit `:selected` guards, `$nextTick` DOM synchronization (`syncSelectDomValue`), and missing-group fallback `<option>` preservation across all **28** dynamic `<select>` elements in `ui/index.html`, with automatic post-action refresh of groups, node folders, and tags.
+  - **Subscription Refresh Manual Folder Preservation**: Refreshing a subscription with Auto-Folder by Tag enabled now assigns newly added or unfiled (`group_id IS NULL`) nodes to the subscription folder while preserving manually reassigned node folders and manual tags (explicit one-click migration continues to move existing nodes when requested).
+  - **Full Group & Tag Preservation Across Transfers & Cloud Sync**: `.nebula` export/import, clipboard capsules, and WebDAV/S3 cloud sync now carry and restore `group_name`, `group_color`, and custom `tags` for both profiles and nodes; `cloud_pull_profile(..., conflict_strategy="overwrite_local")` preserves local group and tag classifications when pulling legacy backups that lack classification metadata.
+- **Zero-Leak Browser Window Identity Badge**:
+  - **Browser-Process-Only OS Title & Colored Toolbar Pill**: Displays the profile's identity label (priority: tag > group > code/name) as an OS native window title prefix (`[<label>] - `) alongside a persistent colored top-right toolbar identity pill with WCAG auto-contrast text and full tooltip (`--nebula-window-label` / `--nebula-window-color`).
+  - **Strictly Zero Renderer / Web Exposure**: Implemented purely in the Chromium Browser UI process (`001` + `020-window-identity-badge.patch`) with zero CLI forwarding to renderer processes and zero `document.title`, DOM, JS, or fingerprint exposure; toggleable globally via Settings (`show_window_identity_badge`, enabled by default).
+
+---
+
 ## What's New in `v1.5.1`
 
 - **Custom Tags & Subscription Auto-Folder by Tag**: Added reusable colored custom tags (`tags` / `node_tags` / `profile_tags` with zero-N+1 batched aggregation) across Profiles, Nodes, and Subscriptions. Subscriptions now support **Auto-Folder by Tag** (`auto_folder_by_tag`, on by default): fetching or refreshing automatically creates/reuses the tag and matching Node Folder (`node_groups`)—and matching Profile Group when `auto_create_profiles` is enabled—without overwriting manual user tags, plus **one-click migration** (`migrate_subscription_tag_folder`) for existing nodes. Full 100% offline UI (Tag Manager modal, floating quick-tag popover, collapsible folder-grouped Node Pool, Tag/Folder filters & batch tagging), REST API (`/api/v1/tags`, `/api/v1/{profiles,nodes}/batch-tags`, `/api/v1/subscriptions/<id>/migrate-folder`, `?tag=`), and 6 new MCP tools (`list_tags`, `create_tag`, `update_tag`, `delete_tag`, `tag_profiles`, `tag_nodes`; 33 Tools total).
@@ -37,23 +49,23 @@
 
 ---
 
-## Prebuilt Downloads (`v1.5.1`)
+## Prebuilt Downloads (`v1.5.2`)
 
-Visit **[GitHub Releases (`v1.5.1`)](https://github.com/Aetherophas1c/aether-nebula/releases/tag/v1.5.1)** or download directly below (bundled with official-base `Fingerprint-Chromium 158.0.8127.36`, cross-platform metric-compatible open-source fonts, and `Xray` / `Mihomo` cores; zero built-in Mods):
+Visit **[GitHub Releases (`v1.5.2`)](https://github.com/Aetherophas1c/aether-nebula/releases/tag/v1.5.2)** or download directly below (bundled with official-base `Fingerprint-Chromium 158.0.8127.36`, cross-platform metric-compatible open-source fonts, and `Xray` / `Mihomo` cores; zero built-in Mods):
 
 | OS & Architecture | Installer / Portable Direct Link | Size |
 | :--- | :--- | ---: |
-| **Windows x64 (Installer, Recommended)** | [Aether-Nebula-Setup-1.5.1-x64.exe](https://github.com/Aetherophas1c/aether-nebula/releases/download/v1.5.1/Aether-Nebula-Setup-1.5.1-x64.exe) | 237 MB |
-| **Windows x64 (Portable)** | [Aether-Nebula-v1.5.1-win-x64-portable.zip](https://github.com/Aetherophas1c/aether-nebula/releases/download/v1.5.1/Aether-Nebula-v1.5.1-win-x64-portable.zip) | 315 MB |
-| **Windows ARM64 (Installer)** | [Aether-Nebula-Setup-1.5.1-arm64.exe](https://github.com/Aetherophas1c/aether-nebula/releases/download/v1.5.1/Aether-Nebula-Setup-1.5.1-arm64.exe) | 219 MB |
-| **Windows ARM64 (Portable)** | [Aether-Nebula-v1.5.1-win-arm64-portable.zip](https://github.com/Aetherophas1c/aether-nebula/releases/download/v1.5.1/Aether-Nebula-v1.5.1-win-arm64-portable.zip) | 299 MB |
-| **macOS Apple Silicon (`arm64`)** | [Aether-Nebula-v1.5.1-macos-arm64.dmg](https://github.com/Aetherophas1c/aether-nebula/releases/download/v1.5.1/Aether-Nebula-v1.5.1-macos-arm64.dmg) | 292 MB |
-| **macOS Intel (`x86_64`)** | [Aether-Nebula-v1.5.1-macos-x86_64.dmg](https://github.com/Aetherophas1c/aether-nebula/releases/download/v1.5.1/Aether-Nebula-v1.5.1-macos-x86_64.dmg) | 311 MB |
-| **Linux x64 (Portable)** | [Aether-Nebula-v1.5.1-linux-x64.tar.gz](https://github.com/Aetherophas1c/aether-nebula/releases/download/v1.5.1/Aether-Nebula-v1.5.1-linux-x64.tar.gz) | 402 MB |
-| **Linux ARM64 (Portable)** | [Aether-Nebula-v1.5.1-linux-arm64.tar.gz](https://github.com/Aetherophas1c/aether-nebula/releases/download/v1.5.1/Aether-Nebula-v1.5.1-linux-arm64.tar.gz) | 484 MB |
-| **Community Mod (`ai_login` v1.1.0 · Author: 余元)** | [nebula-mod-ai_login-v1.1.0.zip](https://github.com/Aetherophas1c/aether-nebula/releases/download/v1.5.1/nebula-mod-ai_login-v1.1.0.zip) | 31 KB |
-| **Community Mod (`gpt_reset` v1.2.2 · Author: owlcity)** | [nebula-mod-gpt_reset-v1.2.2.zip](https://github.com/Aetherophas1c/aether-nebula/releases/download/v1.5.1/nebula-mod-gpt_reset-v1.2.2.zip) | 881 KB |
-| **SHA-256 Checksums** | [SHA256SUMS.txt](https://github.com/Aetherophas1c/aether-nebula/releases/download/v1.5.1/SHA256SUMS.txt) | 1 KB |
+| **Windows x64 (Installer, Recommended)** | [Aether-Nebula-Setup-1.5.2-x64.exe](https://github.com/Aetherophas1c/aether-nebula/releases/download/v1.5.2/Aether-Nebula-Setup-1.5.2-x64.exe) | 238 MB |
+| **Windows x64 (Portable)** | [Aether-Nebula-v1.5.2-win-x64-portable.zip](https://github.com/Aetherophas1c/aether-nebula/releases/download/v1.5.2/Aether-Nebula-v1.5.2-win-x64-portable.zip) | 315 MB |
+| **Windows ARM64 (Installer)** | [Aether-Nebula-Setup-1.5.2-arm64.exe](https://github.com/Aetherophas1c/aether-nebula/releases/download/v1.5.2/Aether-Nebula-Setup-1.5.2-arm64.exe) | 219 MB |
+| **Windows ARM64 (Portable)** | [Aether-Nebula-v1.5.2-win-arm64-portable.zip](https://github.com/Aetherophas1c/aether-nebula/releases/download/v1.5.2/Aether-Nebula-v1.5.2-win-arm64-portable.zip) | 299 MB |
+| **macOS Apple Silicon (`arm64`)** | [Aether-Nebula-v1.5.2-macos-arm64.dmg](https://github.com/Aetherophas1c/aether-nebula/releases/download/v1.5.2/Aether-Nebula-v1.5.2-macos-arm64.dmg) | 291 MB |
+| **macOS Intel (`x86_64`)** | [Aether-Nebula-v1.5.2-macos-x86_64.dmg](https://github.com/Aetherophas1c/aether-nebula/releases/download/v1.5.2/Aether-Nebula-v1.5.2-macos-x86_64.dmg) | 311 MB |
+| **Linux x64 (Portable)** | [Aether-Nebula-v1.5.2-linux-x64.tar.gz](https://github.com/Aetherophas1c/aether-nebula/releases/download/v1.5.2/Aether-Nebula-v1.5.2-linux-x64.tar.gz) | 402 MB |
+| **Linux ARM64 (Portable)** | [Aether-Nebula-v1.5.2-linux-arm64.tar.gz](https://github.com/Aetherophas1c/aether-nebula/releases/download/v1.5.2/Aether-Nebula-v1.5.2-linux-arm64.tar.gz) | 484 MB |
+| **Community Mod (`ai_login` v1.1.0 · Author: 余元)** | [nebula-mod-ai_login-v1.1.0.zip](https://github.com/Aetherophas1c/aether-nebula/releases/download/v1.5.2/nebula-mod-ai_login-v1.1.0.zip) | 31 KB |
+| **Community Mod (`gpt_reset` v1.2.2 · Author: owlcity)** | [nebula-mod-gpt_reset-v1.2.2.zip](https://github.com/Aetherophas1c/aether-nebula/releases/download/v1.5.2/nebula-mod-gpt_reset-v1.2.2.zip) | 880 KB |
+| **SHA-256 Checksums** | [SHA256SUMS.txt](https://github.com/Aetherophas1c/aether-nebula/releases/download/v1.5.2/SHA256SUMS.txt) | 1 KB |
 
 ### First-Run Notes
 
@@ -98,7 +110,7 @@ Open **Mods → Mod Store** inside the desktop app to inspect permissions, verif
 │   ├── main.py                     # Zero-HTTP-port PyWebView entrypoint, single-instance lock & --mcp CLI
 │   ├── mods/_template/             # Official Mod scaffold template (zero built-in Mods by default)
 │   ├── ui/ & assets/               # 100% offline frontend HTML & CSS (zero external URLs)
-│   └── tests/                      # Automated unit, integration & security-audit test suite (485+ pytest cases)
+│   └── tests/                      # Automated unit, integration & security-audit test suite (496+ pytest cases)
 ├── chromium-patches/README.md      # Browser engine distribution policy (v1.5.0+ closed core / v1.4.1 MIT archive)
 ├── mods/                           # Community featured Mod source code (ai_login / gpt_reset)
 ├── mod-store/                      # Mod Store catalog (catalog.json), categories, JSON Schema & submissions
@@ -123,7 +135,7 @@ python3 -m venv .venv
 source .venv/bin/activate          # Windows: .venv\Scripts\activate
 pip install -r PrivateBrowserManager/requirements.txt pytest
 
-# Run the complete offline test & security audit suite (485+ cases)
+# Run the complete offline test & security audit suite (496+ cases)
 pytest PrivateBrowserManager/tests -v
 
 # Launch the desktop console (zero HTTP management port)
