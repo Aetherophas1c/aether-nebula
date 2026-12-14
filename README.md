@@ -23,6 +23,15 @@
 
 ---
 
+## What's New in `v1.5.3`
+
+- **Xray-core `>= v26.7.11` Unencrypted Public VLESS Regression Fixed (3-Layer Defense)**:
+  - **Bundled Xray-core Pinned to `v26.6.27`**: Pinned the default Xray-core release to `v26.6.27` across all Linux, macOS, Windows, and HPC packaging/fetcher scripts (while preserving explicit `--xray-version` / `-XrayVersion` override including `latest`).
+  - **Automatic Mihomo Routing for Public Plaintext VLESS & Mihomo `flow`/TLS Fix**: Public-address VLESS nodes with `security=none` (and no custom/PQ encryption) now automatically route to the Mihomo companion engine (while TLS/Reality, custom-encrypted, and private/loopback/link-local LAN VLESS nodes remain on Xray). Fixed `_build_mihomo_proxy` so default `flow: xtls-rprx-vision` and TLS/Reality keys are never leaked into Mihomo when `security=none` (and `flow` is strictly limited to `network=tcp` with `tls`/`reality`).
+  - **Single-Outbound Xray Gateway Fault Isolation & Strict Zero-Direct-Launch Guard**: When an Xray config reload fails due to a single invalid outbound, `XrayManager` isolates and quarantines only the offending outbound(s) (with clear Chinese diagnostics naming the exact profile/node tag and root cause) and restarts Xray with the remaining healthy profiles unaffected, while `ManagerAPI` strictly blocks launching any quarantined profile (never falling back to a direct connection).
+
+---
+
 ## What's New in `v1.5.2`
 
 - **Category / Folder / Tag Loss Permanently Fixed**:
@@ -49,23 +58,23 @@
 
 ---
 
-## Prebuilt Downloads (`v1.5.2`)
+## Prebuilt Downloads (`v1.5.3`)
 
-Visit **[GitHub Releases (`v1.5.2`)](https://github.com/Aetherophas1c/aether-nebula/releases/tag/v1.5.2)** or download directly below (bundled with official-base `Fingerprint-Chromium 158.0.8127.36`, cross-platform metric-compatible open-source fonts, and `Xray` / `Mihomo` cores; zero built-in Mods):
+Visit **[GitHub Releases (`v1.5.3`)](https://github.com/Aetherophas1c/aether-nebula/releases/tag/v1.5.3)** or download directly below (bundled with official-base `Fingerprint-Chromium 158.0.8127.36`, cross-platform metric-compatible open-source fonts, and `Xray v26.6.27` / `Mihomo` cores; zero built-in Mods):
 
 | OS & Architecture | Installer / Portable Direct Link | Size |
 | :--- | :--- | ---: |
-| **Windows x64 (Installer, Recommended)** | [Aether-Nebula-Setup-1.5.2-x64.exe](https://github.com/Aetherophas1c/aether-nebula/releases/download/v1.5.2/Aether-Nebula-Setup-1.5.2-x64.exe) | 238 MB |
-| **Windows x64 (Portable)** | [Aether-Nebula-v1.5.2-win-x64-portable.zip](https://github.com/Aetherophas1c/aether-nebula/releases/download/v1.5.2/Aether-Nebula-v1.5.2-win-x64-portable.zip) | 315 MB |
-| **Windows ARM64 (Installer)** | [Aether-Nebula-Setup-1.5.2-arm64.exe](https://github.com/Aetherophas1c/aether-nebula/releases/download/v1.5.2/Aether-Nebula-Setup-1.5.2-arm64.exe) | 219 MB |
-| **Windows ARM64 (Portable)** | [Aether-Nebula-v1.5.2-win-arm64-portable.zip](https://github.com/Aetherophas1c/aether-nebula/releases/download/v1.5.2/Aether-Nebula-v1.5.2-win-arm64-portable.zip) | 299 MB |
-| **macOS Apple Silicon (`arm64`)** | [Aether-Nebula-v1.5.2-macos-arm64.dmg](https://github.com/Aetherophas1c/aether-nebula/releases/download/v1.5.2/Aether-Nebula-v1.5.2-macos-arm64.dmg) | 291 MB |
-| **macOS Intel (`x86_64`)** | [Aether-Nebula-v1.5.2-macos-x86_64.dmg](https://github.com/Aetherophas1c/aether-nebula/releases/download/v1.5.2/Aether-Nebula-v1.5.2-macos-x86_64.dmg) | 311 MB |
-| **Linux x64 (Portable)** | [Aether-Nebula-v1.5.2-linux-x64.tar.gz](https://github.com/Aetherophas1c/aether-nebula/releases/download/v1.5.2/Aether-Nebula-v1.5.2-linux-x64.tar.gz) | 402 MB |
-| **Linux ARM64 (Portable)** | [Aether-Nebula-v1.5.2-linux-arm64.tar.gz](https://github.com/Aetherophas1c/aether-nebula/releases/download/v1.5.2/Aether-Nebula-v1.5.2-linux-arm64.tar.gz) | 484 MB |
-| **Community Mod (`ai_login` v1.1.0 · Author: 余元)** | [nebula-mod-ai_login-v1.1.0.zip](https://github.com/Aetherophas1c/aether-nebula/releases/download/v1.5.2/nebula-mod-ai_login-v1.1.0.zip) | 31 KB |
-| **Community Mod (`gpt_reset` v1.2.2 · Author: owlcity)** | [nebula-mod-gpt_reset-v1.2.2.zip](https://github.com/Aetherophas1c/aether-nebula/releases/download/v1.5.2/nebula-mod-gpt_reset-v1.2.2.zip) | 880 KB |
-| **SHA-256 Checksums** | [SHA256SUMS.txt](https://github.com/Aetherophas1c/aether-nebula/releases/download/v1.5.2/SHA256SUMS.txt) | 1 KB |
+| **Windows x64 (Installer, Recommended)** | [Aether-Nebula-Setup-1.5.3-x64.exe](https://github.com/Aetherophas1c/aether-nebula/releases/download/v1.5.3/Aether-Nebula-Setup-1.5.3-x64.exe) | 235 MB |
+| **Windows x64 (Portable)** | [Aether-Nebula-v1.5.3-win-x64-portable.zip](https://github.com/Aetherophas1c/aether-nebula/releases/download/v1.5.3/Aether-Nebula-v1.5.3-win-x64-portable.zip) | 307 MB |
+| **Windows ARM64 (Installer)** | [Aether-Nebula-Setup-1.5.3-arm64.exe](https://github.com/Aetherophas1c/aether-nebula/releases/download/v1.5.3/Aether-Nebula-Setup-1.5.3-arm64.exe) | 216 MB |
+| **Windows ARM64 (Portable)** | [Aether-Nebula-v1.5.3-win-arm64-portable.zip](https://github.com/Aetherophas1c/aether-nebula/releases/download/v1.5.3/Aether-Nebula-v1.5.3-win-arm64-portable.zip) | 291 MB |
+| **macOS Apple Silicon (`arm64`)** | [Aether-Nebula-v1.5.3-macos-arm64.dmg](https://github.com/Aetherophas1c/aether-nebula/releases/download/v1.5.3/Aether-Nebula-v1.5.3-macos-arm64.dmg) | 292 MB |
+| **macOS Intel (`x86_64`)** | [Aether-Nebula-v1.5.3-macos-x86_64.dmg](https://github.com/Aetherophas1c/aether-nebula/releases/download/v1.5.3/Aether-Nebula-v1.5.3-macos-x86_64.dmg) | 310 MB |
+| **Linux x64 (Portable)** | [Aether-Nebula-v1.5.3-linux-x64.tar.gz](https://github.com/Aetherophas1c/aether-nebula/releases/download/v1.5.3/Aether-Nebula-v1.5.3-linux-x64.tar.gz) | 394 MB |
+| **Linux ARM64 (Portable)** | [Aether-Nebula-v1.5.3-linux-arm64.tar.gz](https://github.com/Aetherophas1c/aether-nebula/releases/download/v1.5.3/Aether-Nebula-v1.5.3-linux-arm64.tar.gz) | 476 MB |
+| **Community Mod (`ai_login` v1.1.0 · Author: 余元)** | [nebula-mod-ai_login-v1.1.0.zip](https://github.com/Aetherophas1c/aether-nebula/releases/download/v1.5.3/nebula-mod-ai_login-v1.1.0.zip) | 31 KB |
+| **Community Mod (`gpt_reset` v1.2.2 · Author: owlcity)** | [nebula-mod-gpt_reset-v1.2.2.zip](https://github.com/Aetherophas1c/aether-nebula/releases/download/v1.5.3/nebula-mod-gpt_reset-v1.2.2.zip) | 880 KB |
+| **SHA-256 Checksums** | [SHA256SUMS.txt](https://github.com/Aetherophas1c/aether-nebula/releases/download/v1.5.3/SHA256SUMS.txt) | 1 KB |
 
 ### First-Run Notes
 
